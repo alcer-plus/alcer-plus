@@ -1,0 +1,22 @@
+{
+  "name": "Fidelización Alcer+",
+  "short_name": "Alcer+",
+  "description": "Sumá puntos en Supermercado Alcer y canjealos por descuentos y premios.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#F5F7FA",
+  "theme_color": "#003893",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "/alcer-logo.jpg",
+      "sizes": "192x192",
+      "type": "image/jpeg"
+    },
+    {
+      "src": "/alcer-logo.jpg",
+      "sizes": "512x512",
+      "type": "image/jpeg"
+    }
+  ]
+}

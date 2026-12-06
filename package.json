@@ -1,0 +1,28 @@
+{
+  "name": "fidelizacion-alcer-plus",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "db:run": "node scripts/run-migration.mjs",
+    "db:test": "node scripts/test-fase0.mjs",
+    "db:seed": "node scripts/seed-operadores.mjs"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.49.1",
+    "lucide-react": "^0.475.0",
+    "qr-scanner": "^1.4.2",
+    "qrcode": "^1.5.4",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "react-router-dom": "^7.2.0"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^4.3.4",
+    "pg": "^8.13.1",
+    "vite": "^6.2.0"
+  }
+}
