@@ -3,6 +3,7 @@ import { Gift, LogOut, Save, Settings, Users } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { formatPesosDesdeCentavos, formatPuntos } from '../lib/format';
 import OperadorLogin from '../components/OperadorLogin';
+import AdminClientesTab from '../components/AdminClientesTab';
 
 export default function AdminApp() {
   const [perfil, setPerfil] = useState(null);
@@ -334,14 +335,7 @@ export default function AdminApp() {
           </div>
         )}
 
-        {tab === 'clientes' && (
-          <div className="card">
-            <h2 style={{ marginTop: 0, color: 'var(--alcer-blue)' }}>Clientes y Auditoría</h2>
-            <p style={{ color: 'var(--text-muted)' }}>
-              El listado con filtros por localidad, franja etaria, historial y ajustes se activa en la <strong>Fase 2</strong>.
-            </p>
-          </div>
-        )}
+        {tab === 'clientes' && <AdminClientesTab />}
       </main>
     </div>
   );

@@ -4,6 +4,7 @@ import { CheckCircle2, Delete, Gift, LogOut, QrCode, Users, XCircle } from 'luci
 import { supabase } from '../lib/supabase';
 import { formatFechaHora, formatPesosDesdeCentavos, formatPuntos } from '../lib/format';
 import OperadorLogin from '../components/OperadorLogin';
+import CajaClientesTab from '../components/CajaClientesTab';
 
 export default function CajaApp() {
   const [perfil, setPerfil] = useState(null);
@@ -409,14 +410,7 @@ export default function CajaApp() {
           </div>
         )}
 
-        {tab === 'clientes' && (
-          <div className="card">
-            <h2 style={{ marginTop: 0, color: 'var(--alcer-blue)' }}>Consulta de Clientes</h2>
-            <p style={{ color: 'var(--text-muted)' }}>
-              La búsqueda rápida de clientes por código corto, nombre o email se activa en la <strong>Fase 2</strong>.
-            </p>
-          </div>
-        )}
+        {tab === 'clientes' && <CajaClientesTab />}
       </main>
     </div>
   );

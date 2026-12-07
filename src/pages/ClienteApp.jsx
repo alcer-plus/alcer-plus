@@ -26,10 +26,13 @@ export default function ClienteApp() {
   const [perfil, setPerfil] = useState(null);
   const [resumen, setResumen] = useState({ puntos_disponibles: 0, puntos_reservados: 0 });
   const [movimientos, setMovimientos] = useState([]);
+  const [tutorEstado, setTutorEstado] = useState(null);
+  const [configActiva, setConfigActiva] = useState(null);
   const [checking, setChecking] = useState(true);
 
   const [tab, setTab] = useState('escanear');
   const [showPerfil, setShowPerfil] = useState(false);
+  const [showTutorModal, setShowTutorModal] = useState(false);
 
   // Onboarding
   const [obForm, setObForm] = useState({
@@ -37,11 +40,19 @@ export default function ClienteApp() {
     fecha_nacimiento: '',
     genero: 'prefiero_no_responder',
     localidad: '',
+    tutor_email: '',
+    tutor_telefono: '',
     acepta_tyc: false,
     acepta_privacidad: false,
   });
   const [obError, setObError] = useState('');
   const [obLoading, setObLoading] = useState(false);
+
+  // Validación código tutor (72 hs)
+  const [tutorCodigo, setTutorCodigo] = useState('');
+  const [tutorNuevoEmail, setTutorNuevoEmail] = useState('');
+  const [tutorMsg, setTutorMsg] = useState({ type: '', text: '' });
+  const [tutorLoading, setTutorLoading] = useState(false);
 
   // Escáner + código corto
   const [camaraActiva, setCamaraActiva] = useState(false);
@@ -83,11 +94,12 @@ export default function ClienteApp() {
 
   async function cargarTodo(user) {
     setChecking(true);
-    const { data: p } = await supabase
-      .from('perfiles')
-      .select('*')
-      .eq('id', user.id)
-      .single();
+    const [{ data: p }, { data: cfg }] = await Promise.all([
+      supabase.from('perfiles').select('*').eq('id', user.id).single(),
+      supabase.from('configuracion_puntos').select('permitir_menores_13_17, minimo_puntos_canje').is('vigente_hasta', null).single(),
+    ]);
+
+    if (cfg) setConfigActiva(cfg);
 
     if (p) {
       setPerfil(p);
@@ -96,10 +108,106 @@ export default function ClienteApp() {
       setEditLocalidad(p.localidad || '');
 
       if (p.perfil_completo && p.estado_cuenta === 'activa') {
-        await refrescarPuntos(user.id);
+        await Promise.all([refrescarPuntos(user.id), refrescarEstadoTutor()]);
       }
     }
     setChecking(false);
+  }
+
+  async function refrescarEstadoTutor() {
+    const { data } = await supabase.rpc('cliente_estado_tutor');
+    if (data) {
+      setTutorEstado(data);
+      if (data.tutor_email) setTutorNuevoEmail(data.tutor_email);
+    }
+  }
+
+  function calcularEdadDesdeInput(fechaStr) {
+    if (!fechaStr) return null;
+    const hoy = new Date();
+    const nac = new Date(`${fechaStr}T00:00:00`);
+    if (Number.isNaN(nac.getTime())) return null;
+    let edad = hoy.getFullYear() - nac.getFullYear();
+    const m = hoy.getMonth() - nac.getMonth();
+    if (m < 0 || (m === 0 && hoy.getDate() < nac.getDate())) edad--;
+    return edad;
+  }
+
+  async function enviarEmailTutor(tutorEmail, tutorTelefono, nombreMenor) {
+    const { data: { session: s } } = await supabase.auth.getSession();
+    const resp = await fetch('/.netlify/functions/enviar-codigo-tutor', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${s?.access_token || ''}`,
+      },
+      body: JSON.stringify({
+        tutor_email: tutorEmail,
+        tutor_telefono: tutorTelefono || '',
+        nombre_menor: nombreMenor,
+      }),
+    });
+    return resp.json();
+  }
+
+  async function handleValidarCodigoTutor(e) {
+    e.preventDefault();
+    setTutorMsg({ type: '', text: '' });
+    setTutorLoading(true);
+    try {
+      const { data, error } = await supabase.rpc('cliente_validar_codigo_tutor', {
+        p_codigo: tutorCodigo.trim(),
+      });
+      if (error) throw error;
+      if (!data?.ok) {
+        const mapa = {
+          codigo_incorrecto: `Código incorrecto. Te quedan ${data?.intentos_restantes ?? 0} intentos.`,
+          codigo_expirado: 'El código venció. Pedí un reenvío al correo de tu tutor.',
+          bloqueado_temporalmente: 'Demasiados intentos fallidos. Esperá 15 minutos.',
+          sin_codigo_pendiente: 'No hay un código pendiente de validación.',
+        };
+        setTutorMsg({ type: 'error', text: mapa[data?.motivo] || 'No se pudo validar el código.' });
+        return;
+      }
+      setTutorCodigo('');
+      setTutorMsg({ type: 'success', text: '¡Autorización confirmada! Ya podés usar Alcer+ completo.' });
+      await refrescarEstadoTutor();
+      setTimeout(() => setShowTutorModal(false), 1500);
+    } catch (err) {
+      setTutorMsg({ type: 'error', text: err.message || 'Error al validar código.' });
+    } finally {
+      setTutorLoading(false);
+    }
+  }
+
+  async function handleReenviarTutor() {
+    setTutorMsg({ type: '', text: '' });
+    setTutorLoading(true);
+    try {
+      const emailDestino = (tutorNuevoEmail || tutorEstado?.tutor_email || '').trim();
+      const res = await enviarEmailTutor(emailDestino, '', perfil?.nombre || '');
+      if (!res?.ok) {
+        const mapa = {
+          esperar_un_minuto: 'Esperá 1 minuto antes de reenviar otro correo.',
+          limite_diario_alcanzado: 'Alcanzaste el límite de 5 envíos diarios.',
+          email_tutor_igual_al_menor: 'El correo del tutor no puede ser igual al tuyo.',
+          email_tutor_invalido: 'Ingresá un correo válido para el tutor.',
+        };
+        setTutorMsg({ type: 'error', text: mapa[res?.motivo] || 'No se pudo reenviar el código.' });
+        return;
+      }
+      setTutorMsg({
+        type: 'success',
+        text: res.email_enviado
+          ? `Enviamos un nuevo código de 6 dígitos a ${emailDestino}.`
+          : 'Código generado (pendiente configurar Brevo para el envío real de email).',
+      });
+      await refrescarEstadoTutor();
+    } catch (err) {
+      setTutorMsg({ type: 'error', text: err.message || 'Error al reenviar correo.' });
+    } finally {
+      setTutorLoading(false);
+    }
   }
 
   async function refrescarPuntos(userId) {
@@ -173,6 +281,7 @@ export default function ClienteApp() {
           bloqueado_temporalmente: 'Demasiados intentos fallidos. Esperá 15 minutos antes de volver a intentar.',
           perfil_incompleto: 'Completá tu perfil antes de sumar puntos.',
           cuenta_no_activa: 'Tu cuenta no está activa para acreditar puntos.',
+          tutor_plazo_vencido: 'Venció el plazo de 72 horas para validar a tu adulto responsable.',
         };
         setScanMsg({ type: 'error', text: mapa[data?.motivo] || 'No se pudo acreditar el QR.' });
         return;
@@ -206,6 +315,15 @@ export default function ClienteApp() {
     setObError('');
     setObLoading(true);
     try {
+      const edadInput = calcularEdadDesdeInput(obForm.fecha_nacimiento);
+      const pideTutor = configActiva?.permitir_menores_13_17 && edadInput != null && edadInput >= 13 && edadInput <= 17;
+
+      if (pideTutor && (!obForm.tutor_email.trim() || !obForm.tutor_email.includes('@'))) {
+        setObError('Ingresá un correo electrónico válido de tu madre, padre o adulto responsable.');
+        setObLoading(false);
+        return;
+      }
+
       const { data, error } = await supabase.rpc('completar_onboarding', {
         p_nombre: obForm.nombre,
         p_fecha_nacimiento: obForm.fecha_nacimiento,
@@ -231,6 +349,10 @@ export default function ClienteApp() {
           await cargarTodo(session.user);
         }
         return;
+      }
+
+      if (data.requiere_tutor && obForm.tutor_email.trim()) {
+        await enviarEmailTutor(obForm.tutor_email.trim(), obForm.tutor_telefono.trim(), obForm.nombre.trim());
       }
 
       if (session?.user) {
@@ -372,6 +494,42 @@ export default function ClienteApp() {
               </datalist>
             </div>
 
+            {(() => {
+              const edadActual = calcularEdadDesdeInput(obForm.fecha_nacimiento);
+              if (configActiva?.permitir_menores_13_17 && edadActual != null && edadActual >= 13 && edadActual <= 17) {
+                return (
+                  <div style={{ background: 'var(--warn-bg)', padding: 14, borderRadius: 12, marginBottom: 14, textAlign: 'left' }}>
+                    <div style={{ fontWeight: 800, color: 'var(--warn)', marginBottom: 6 }}>
+                      Autorización de adulto responsable (13 a 17 años)
+                    </div>
+                    <p style={{ margin: '0 0 10px', fontSize: '0.84rem', color: 'var(--text)' }}>
+                      Enviaremos un código de 6 dígitos al correo de tu madre, padre o tutor. Tenés 72 horas para ingresarlo.
+                    </p>
+                    <div className="field" style={{ marginBottom: 10 }}>
+                      <label>Email del adulto responsable</label>
+                      <input
+                        type="email"
+                        placeholder="madre.padre@gmail.com"
+                        value={obForm.tutor_email}
+                        onChange={(e) => setObForm({ ...obForm, tutor_email: e.target.value })}
+                        required
+                      />
+                    </div>
+                    <div className="field" style={{ marginBottom: 0 }}>
+                      <label>Teléfono del adulto responsable (opcional)</label>
+                      <input
+                        type="tel"
+                        placeholder="Ej: 2355 123456"
+                        value={obForm.tutor_telefono}
+                        onChange={(e) => setObForm({ ...obForm, tutor_telefono: e.target.value })}
+                      />
+                    </div>
+                  </div>
+                );
+              }
+              return null;
+            })()}
+
             <label className="checkbox-row" style={{ marginTop: 14 }}>
               <input
                 type="checkbox"
@@ -414,6 +572,60 @@ export default function ClienteApp() {
     );
   }
 
+  // 3.5) Cuenta bloqueada tras vencer las 72 hs sin validar tutor (no pierde puntos)
+  if (tutorEstado?.requiere_tutor && tutorEstado?.bloqueado_por_plazo) {
+    return (
+      <div className="page-center">
+        <div className="card login-card" style={{ maxWidth: 450 }}>
+          <img src="/alcer-logo.jpg" alt="Alcer" className="brand-logo" />
+          <h2 style={{ color: 'var(--alcer-blue)', margin: '14px 0 6px' }}>Validación de tutor pendiente</h2>
+          <p style={{ color: 'var(--text-muted)', fontSize: '0.92rem' }}>
+            Pasaron las 72 horas sin confirmar la autorización de tu adulto responsable. Tus{' '}
+            <strong>{formatPuntos(resumen.puntos_disponibles)} pts</strong> siguen guardados: ingresá el código enviado a{' '}
+            <strong>{tutorEstado.tutor_email}</strong> para desbloquear la app.
+          </p>
+          {tutorMsg.text && (
+            <div className={`alert ${tutorMsg.type === 'success' ? 'alert-success' : 'alert-error'}`}>
+              {tutorMsg.text}
+            </div>
+          )}
+          <form onSubmit={handleValidarCodigoTutor}>
+            <div className="field">
+              <label>Código de 6 dígitos</label>
+              <input
+                type="text"
+                inputMode="numeric"
+                maxLength={6}
+                placeholder="123456"
+                value={tutorCodigo}
+                onChange={(e) => setTutorCodigo(e.target.value.replace(/\D/g, ''))}
+                style={{ textAlign: 'center', fontSize: '1.4rem', letterSpacing: '0.2em', fontWeight: 800 }}
+                required
+              />
+            </div>
+            <button type="submit" className="btn btn-primary btn-full btn-lg" disabled={tutorLoading}>
+              {tutorLoading ? 'Validando...' : 'Desbloquear cuenta'}
+            </button>
+          </form>
+          <div className="field" style={{ marginTop: 16 }}>
+            <label>¿No llegó o querés corregir el correo del tutor?</label>
+            <input
+              type="email"
+              value={tutorNuevoEmail}
+              onChange={(e) => setTutorNuevoEmail(e.target.value)}
+            />
+          </div>
+          <button type="button" className="btn btn-outline btn-full" disabled={tutorLoading} onClick={handleReenviarTutor}>
+            Reenviar nuevo código
+          </button>
+          <button type="button" className="btn btn-outline btn-full" style={{ marginTop: 8 }} onClick={handleLogout}>
+            Cerrar sesión
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   // 4) App principal del cliente
   return (
     <div>
@@ -438,6 +650,19 @@ export default function ClienteApp() {
       </header>
 
       <main className="container-mobile">
+        {tutorEstado?.requiere_tutor && tutorEstado?.estado === 'pendiente' && !tutorEstado?.bloqueado_por_plazo && (
+          <div className="alert alert-warn" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <div>
+              <strong>Validación de tutor pendiente:</strong> te quedan{' '}
+              <strong>{tutorEstado.horas_restantes ?? 0} hs</strong> para ingresar el código enviado a{' '}
+              <strong>{tutorEstado.tutor_email}</strong>. Podés sumar puntos, pero los canjes se habilitan al validar.
+            </div>
+            <button type="button" className="btn btn-blue" style={{ padding: '8px 12px', fontSize: '0.88rem' }} onClick={() => setShowTutorModal(true)}>
+              Ingresar código o reenviar mail
+            </button>
+          </div>
+        )}
+
         <div className="saldo-card">
           <div className="saldo-label">Tus puntos disponibles</div>
           <div className="saldo-valor">{formatPuntos(resumen.puntos_disponibles)} pts</div>
@@ -562,6 +787,62 @@ export default function ClienteApp() {
           </div>
         )}
       </main>
+
+      {/* Modal de validación de tutor dentro de las 72 hs */}
+      {showTutorModal && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(0,0,0,0.5)',
+            zIndex: 45,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: 16,
+          }}
+        >
+          <div className="card" style={{ width: '100%', maxWidth: 420 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+              <h3 style={{ margin: 0, color: 'var(--alcer-blue)' }}>Validar adulto responsable</h3>
+              <button className="btn btn-outline" style={{ padding: 6 }} onClick={() => setShowTutorModal(false)}>
+                <X size={18} />
+              </button>
+            </div>
+            {tutorMsg.text && (
+              <div className={`alert ${tutorMsg.type === 'success' ? 'alert-success' : 'alert-error'}`}>
+                {tutorMsg.text}
+              </div>
+            )}
+            <form onSubmit={handleValidarCodigoTutor}>
+              <div className="field">
+                <label>Código de 6 dígitos enviado al tutor</label>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={6}
+                  placeholder="123456"
+                  value={tutorCodigo}
+                  onChange={(e) => setTutorCodigo(e.target.value.replace(/\D/g, ''))}
+                  style={{ textAlign: 'center', fontSize: '1.35rem', letterSpacing: '0.2em', fontWeight: 800 }}
+                  required
+                />
+              </div>
+              <button type="submit" className="btn btn-primary btn-full" disabled={tutorLoading}>
+                {tutorLoading ? 'Validando...' : 'Confirmar código'}
+              </button>
+            </form>
+            <hr style={{ border: 'none', borderTop: '1px solid var(--border)', margin: '16px 0' }} />
+            <div className="field">
+              <label>Correo del tutor (podés corregirlo si hubo error)</label>
+              <input type="email" value={tutorNuevoEmail} onChange={(e) => setTutorNuevoEmail(e.target.value)} />
+            </div>
+            <button type="button" className="btn btn-outline btn-full" disabled={tutorLoading} onClick={handleReenviarTutor}>
+              Reenviar correo con código
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Modal de Perfil (arriba a la derecha) */}
       {showPerfil && perfil && (
