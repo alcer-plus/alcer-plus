@@ -13,6 +13,8 @@ import {
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import ClienteBeneficiosTab from '../components/ClienteBeneficiosTab';
+import LegalModal from '../components/LegalModal';
+import IosInstallBanner from '../components/IosInstallBanner';
 import {
   formatFechaCorta,
   formatFechaHora,
@@ -34,6 +36,7 @@ export default function ClienteApp() {
   const [tab, setTab] = useState('escanear');
   const [showPerfil, setShowPerfil] = useState(false);
   const [showTutorModal, setShowTutorModal] = useState(false);
+  const [legalModalTipo, setLegalModalTipo] = useState(null);
 
   // Onboarding
   const [obForm, setObForm] = useState({
@@ -563,7 +566,15 @@ export default function ClienteApp() {
                 required
               />
               <span>
-                Acepto los <strong>Términos y Condiciones</strong> del programa de fidelización Alcer+ (v1.0).
+                Acepto los{' '}
+                <button
+                  type="button"
+                  onClick={() => setLegalModalTipo('tyc')}
+                  style={{ background: 'none', border: 'none', padding: 0, color: 'var(--alcer-blue)', textDecoration: 'underline', fontWeight: 700 }}
+                >
+                  Términos y Condiciones
+                </button>{' '}
+                del programa de fidelización Alcer+ (v1.0).
               </span>
             </label>
 
@@ -575,7 +586,15 @@ export default function ClienteApp() {
                 required
               />
               <span>
-                Acepto la <strong>Política de Privacidad</strong> y el tratamiento de mis datos personales (v1.0).
+                Acepto la{' '}
+                <button
+                  type="button"
+                  onClick={() => setLegalModalTipo('privacidad')}
+                  style={{ background: 'none', border: 'none', padding: 0, color: 'var(--alcer-blue)', textDecoration: 'underline', fontWeight: 700 }}
+                >
+                  Política de Privacidad
+                </button>{' '}
+                y el tratamiento de mis datos personales (v1.0).
               </span>
             </label>
 
@@ -604,6 +623,7 @@ export default function ClienteApp() {
             Salir
           </button>
         </div>
+        <LegalModal tipo={legalModalTipo} onClose={() => setLegalModalTipo(null)} />
       </div>
     );
   }
@@ -686,6 +706,7 @@ export default function ClienteApp() {
       </header>
 
       <main className="container-mobile">
+        <IosInstallBanner />
         {tutorEstado?.requiere_tutor && tutorEstado?.estado === 'pendiente' && !tutorEstado?.bloqueado_por_plazo && (
           <div className="alert alert-warn" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             <div>
@@ -948,12 +969,31 @@ export default function ClienteApp() {
               </button>
             </form>
 
+            <div style={{ display: 'flex', justifyContent: 'center', gap: 14, margin: '8px 0 12px', fontSize: '0.84rem' }}>
+              <button
+                type="button"
+                onClick={() => setLegalModalTipo('tyc')}
+                style={{ background: 'none', border: 'none', color: 'var(--alcer-blue)', textDecoration: 'underline', padding: 0 }}
+              >
+                Términos y Condiciones
+              </button>
+              <button
+                type="button"
+                onClick={() => setLegalModalTipo('privacidad')}
+                style={{ background: 'none', border: 'none', color: 'var(--alcer-blue)', textDecoration: 'underline', padding: 0 }}
+              >
+                Política de Privacidad
+              </button>
+            </div>
+
             <button type="button" className="btn btn-outline btn-full" onClick={handleLogout}>
               <LogOut size={16} /> Cerrar sesión
             </button>
           </div>
         </div>
       )}
+
+      <LegalModal tipo={legalModalTipo} onClose={() => setLegalModalTipo(null)} />
 
       {/* Barra inferior fija */}
       <nav className="bottom-nav">
