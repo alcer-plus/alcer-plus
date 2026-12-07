@@ -29,12 +29,7 @@ export default function CajaCanjesTab({ onPendientesChange }) {
   }, []);
 
   async function cargarPendientes() {
-    const { data, error: qErr } = await supabase
-      .from('canjes')
-      .select('id, snapshot_titulo, snapshot_tipo, snapshot_porcentaje_descuento, puntos_usados, codigo_corto, expira_en, created_at, perfiles:cliente_id(nombre, codigo_cliente)')
-      .eq('estado', 'reservado')
-      .gt('expira_en', new Date().toISOString())
-      .order('created_at', { ascending: true });
+    const { data, error: qErr } = await supabase.rpc('caja_listar_canjes_pendientes');
 
     if (!qErr && data) {
       setPendientes(data);
@@ -129,8 +124,8 @@ export default function CajaCanjesTab({ onPendientesChange }) {
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             {pendientes.map((item) => {
-              const cliNombre = item.perfiles?.nombre || 'Cliente';
-              const cliCodigo = item.perfiles?.codigo_cliente || '';
+              const cliNombre = item.cliente_nombre || 'Cliente';
+              const cliCodigo = item.cliente_codigo || '';
               return (
                 <div
                   key={item.id}

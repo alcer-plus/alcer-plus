@@ -22,13 +22,24 @@ export default async (req) => {
     const sb = getServiceSupabase();
     const uid = userData.user.id;
 
-    const [{ data: perfil }, { data: pref }, { data: saldo }] = await Promise.all([
+    const [{ data: perfil }, { data: saldo }] = await Promise.all([
       sb.from('perfiles').select('nombre, email, codigo_cliente, perfil_completo').eq('id', uid).single(),
-      sb.from('preferencias_marketing').select('bienvenida_enviada_en').eq('cliente_id', uid).single(),
       sb.from('saldos').select('puntos_disponibles').eq('cliente_id', uid).single(),
     ]);
 
-    if (!perfil?.perfil_completo || pref?.bienvenida_enviada_en) {
+    if (!perfil?.perfil_completo) {
+      return new Response(JSON.stringify({ ok: true, ya_enviada: true }), { status: 200 });
+    }
+
+    // Reclamo atómico antes de llamar a Brevo para evitar duplicados ante llamadas concurrentes
+    const { data: reclamado } = await sb
+      .from('preferencias_marketing')
+      .update({ bienvenida_enviada_en: new Date().toISOString() })
+      .eq('cliente_id', uid)
+      .is('bienvenida_enviada_en', null)
+      .select('cliente_id');
+
+    if (!reclamado || reclamado.length === 0) {
       return new Response(JSON.stringify({ ok: true, ya_enviada: true }), { status: 200 });
     }
 
@@ -69,10 +80,11 @@ export default async (req) => {
       textContent: text,
     });
 
-    if (res.ok) {
+    if (!res.ok) {
+      // Revertir marca si Brevo falló para permitir reintento limpio
       await sb
         .from('preferencias_marketing')
-        .update({ bienvenida_enviada_en: new Date().toISOString() })
+        .update({ bienvenida_enviada_en: null })
         .eq('cliente_id', uid);
     }
 

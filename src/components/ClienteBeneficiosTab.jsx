@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import QRCode from 'qrcode';
 import { CheckCircle2, Gift, Tag, XCircle } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { formatPuntos } from '../lib/format';
@@ -13,7 +12,6 @@ export default function ClienteBeneficiosTab({
 }) {
   const [beneficios, setBeneficios] = useState([]);
   const [canjeActivo, setCanjeActivo] = useState(null);
-  const [qrUrl, setQrUrl] = useState('');
   const [segundos, setSegundos] = useState(0);
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState(false);
@@ -57,22 +55,11 @@ export default function ClienteBeneficiosTab({
     setBeneficios(filtrados);
 
     if (reservado) {
-      await mostrarCanje(reservado);
+      setCanjeActivo(reservado);
     } else {
       setCanjeActivo(null);
-      setQrUrl('');
     }
     setLoading(false);
-  }
-
-  async function mostrarCanje(c) {
-    setCanjeActivo(c);
-    const url = await QRCode.toDataURL(c.token_qr, {
-      width: 280,
-      margin: 2,
-      color: { dark: '#003893', light: '#FFFFFF' },
-    });
-    setQrUrl(url);
   }
 
   // Realtime: detectar cuando el cajero valida el canje
@@ -97,7 +84,6 @@ export default function ClienteBeneficiosTab({
               puntos: row.puntos_usados,
             });
             setCanjeActivo(null);
-            setQrUrl('');
             onActualizado();
             setTimeout(() => setValidadoOverlay(null), 3500);
           }
@@ -118,7 +104,6 @@ export default function ClienteBeneficiosTab({
       setSegundos(diff);
       if (diff === 0) {
         setCanjeActivo(null);
-        setQrUrl('');
         onActualizado();
       }
     };
@@ -146,7 +131,7 @@ export default function ClienteBeneficiosTab({
         setMsg({ type: 'error', text: mapa[data?.motivo] || 'No se pudo iniciar el canje.' });
         return;
       }
-      await mostrarCanje(data);
+      setCanjeActivo(data);
       await onActualizado();
     } catch (err) {
       setMsg({ type: 'error', text: err.message || 'Error al reservar canje.' });
@@ -161,7 +146,6 @@ export default function ClienteBeneficiosTab({
     try {
       await supabase.rpc('cliente_cancelar_canje', { p_canje_id: canjeActivo.id });
       setCanjeActivo(null);
-      setQrUrl('');
       await Promise.all([cargar(), onActualizado()]);
     } finally {
       setActionLoading(false);
@@ -261,17 +245,33 @@ export default function ClienteBeneficiosTab({
                     marginBottom: 12,
                   }}
                 >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
-                    <div>
-                      <div style={{ fontWeight: 800, color: 'var(--alcer-blue)', display: 'flex', alignItems: 'center', gap: 6 }}>
-                        {b.tipo === 'oferta_descuento' ? <Tag size={16} color="var(--alcer-orange)" /> : <Gift size={16} color="var(--alcer-blue)" />}
-                        {b.titulo}
-                      </div>
-                      {b.descripcion && (
-                        <small style={{ color: 'var(--text-muted)', display: 'block', marginTop: 2 }}>
-                          {b.descripcion}
-                        </small>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
+                    <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
+                      {b.imagen_url && (
+                        <img
+                          src={b.imagen_url}
+                          alt={b.titulo}
+                          style={{
+                            width: 68,
+                            height: 68,
+                            objectFit: 'cover',
+                            borderRadius: 12,
+                            border: '1px solid var(--border)',
+                            flexShrink: 0,
+                          }}
+                        />
                       )}
+                      <div>
+                        <div style={{ fontWeight: 800, color: 'var(--alcer-blue)', display: 'flex', alignItems: 'center', gap: 6 }}>
+                          {b.tipo === 'oferta_descuento' ? <Tag size={16} color="var(--alcer-orange)" /> : <Gift size={16} color="var(--alcer-blue)" />}
+                          {b.titulo}
+                        </div>
+                        {b.descripcion && (
+                          <small style={{ color: 'var(--text-muted)', display: 'block', marginTop: 2 }}>
+                            {b.descripcion}
+                          </small>
+                        )}
+                      </div>
                     </div>
                     <span style={{ fontWeight: 900, color: 'var(--alcer-orange)', whiteSpace: 'nowrap' }}>
                       {formatPuntos(req)} pts

@@ -1,4 +1,6 @@
 import crypto from 'node:crypto';
+import { createClient } from '@supabase/supabase-js';
+import { enviarBrevo, escapeHtml, getServiceSupabase } from './_email-utils.mjs';
 
 function sha256(str) {
   return crypto.createHash('sha256').update(str).digest('hex');
@@ -20,18 +22,23 @@ export default async (req) => {
     });
   }
 
-  const supabaseUrl = process.env.VITE_SUPABASE_URL;
-  const supabaseAnonKey = process.env.VITE_SUPABASE_ANON_KEY;
-  const brevoApiKey = process.env.BREVO_API_KEY;
-  const senderEmail = process.env.BREVO_SENDER_EMAIL || 'no-reply@alcer.com.ar';
-  const senderName = process.env.BREVO_SENDER_NAME || 'Supermercado Alcer (Alcer+)';
   const siteUrl = process.env.URL || 'https://alcer-plus.netlify.app';
 
   try {
+    // Verificar identidad del cliente desde su JWT en servidor
+    const token = authHeader.slice(7);
+    const anonSb = createClient(process.env.VITE_SUPABASE_URL, process.env.VITE_SUPABASE_ANON_KEY);
+    const { data: userData, error: uErr } = await anonSb.auth.getUser(token);
+    if (uErr || !userData?.user) {
+      return new Response(JSON.stringify({ ok: false, motivo: 'token_invalido' }), {
+        status: 401,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+
     const body = await req.json();
     const tutorEmail = (body.tutor_email || '').trim().toLowerCase();
     const tutorTelefono = (body.tutor_telefono || '').trim();
-    const nombreMenor = (body.nombre_menor || 'un menor a tu cargo').trim();
 
     if (!tutorEmail || !tutorEmail.includes('@')) {
       return new Response(JSON.stringify({ ok: false, motivo: 'email_tutor_invalido' }), {
@@ -40,31 +47,23 @@ export default async (req) => {
       });
     }
 
-    // Generar código seguro de 6 dígitos y token de enlace de 1 clic
     const codigo = String(crypto.randomInt(100000, 1000000));
     const tokenEnlace = crypto.randomBytes(24).toString('hex');
 
-    // Registrar en Supabase usando el JWT del cliente (RLS + rate limit en Postgres)
-    const rpcResp = await fetch(`${supabaseUrl}/rest/v1/rpc/cliente_solicitar_codigo_tutor`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        apikey: supabaseAnonKey,
-        Authorization: authHeader,
-      },
-      body: JSON.stringify({
-        p_tutor_email: tutorEmail,
-        p_tutor_telefono: tutorTelefono || null,
-        p_codigo_hash: sha256(codigo),
-        p_token_enlace_hash: sha256(tokenEnlace),
-        p_version_texto: '1.0',
-      }),
+    // Registrar código exclusivamente vía RPC de service_role (cliente nunca elige hashes)
+    const sb = getServiceSupabase();
+    const { data: rpcData, error: rpcErr } = await sb.rpc('srv_registrar_codigo_tutor', {
+      p_cliente_id: userData.user.id,
+      p_tutor_email: tutorEmail,
+      p_tutor_telefono: tutorTelefono || null,
+      p_codigo_hash: sha256(codigo),
+      p_token_enlace_hash: sha256(tokenEnlace),
+      p_version_texto: '1.0',
     });
 
-    const rpcData = await rpcResp.json();
-    if (!rpcResp.ok || !rpcData?.ok) {
+    if (rpcErr || !rpcData?.ok) {
       return new Response(
-        JSON.stringify({ ok: false, motivo: rpcData?.motivo || rpcData?.message || 'error_rpc' }),
+        JSON.stringify({ ok: false, motivo: rpcData?.motivo || rpcErr?.message || 'error_rpc' }),
         { status: 400, headers: { 'Content-Type': 'application/json' } }
       );
     }
@@ -76,18 +75,9 @@ export default async (req) => {
       });
     }
 
-    if (!brevoApiKey) {
-      return new Response(
-        JSON.stringify({
-          ok: true,
-          email_enviado: false,
-          motivo: 'brevo_no_configurado',
-          plazo_limite_en: rpcData.plazo_limite_en,
-        }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } }
-      );
-    }
-
+    // Nombre real leído desde la base de datos y escapado (evita inyección HTML)
+    const nombreReal = (rpcData.nombre_menor || 'un menor a tu cargo').slice(0, 80);
+    const nombreSafe = escapeHtml(nombreReal);
     const linkAprobacion = `${siteUrl}/autorizar-tutor?token=${encodeURIComponent(tokenEnlace)}`;
 
     const html = `
@@ -97,7 +87,7 @@ export default async (req) => {
         </div>
         <div style="border:1px solid #E2E8F0;border-top:none;padding:22px 20px;border-radius:0 0 12px 12px;">
           <p>Hola,</p>
-          <p><strong>${nombreMenor}</strong> se registró en el programa de fidelización <strong>Alcer+</strong> de Supermercado Alcer (Av. Garré 626, Carlos Tejedor) e indicó tu correo como adulto responsable.</p>
+          <p><strong>${nombreSafe}</strong> se registró en el programa de fidelización <strong>Alcer+</strong> de Supermercado Alcer (Av. Garré 626, Carlos Tejedor) e indicó tu correo como adulto responsable.</p>
           <p>Al confirmar, declarás autorizar su participación en el programa de puntos y el tratamiento de sus datos básicos (nombre, fecha de nacimiento, localidad e historial de compras). Las promociones restringidas a mayores de 18 años permanecen bloqueadas.</p>
           <div style="background:#F5F7FA;border:2px dashed #003893;border-radius:10px;padding:16px;text-align:center;margin:18px 0;">
             <div style="font-size:13px;color:#5B6472;margin-bottom:6px;">Código de autorización (6 dígitos)</div>
@@ -115,25 +105,18 @@ export default async (req) => {
       </div>
     `;
 
-    const brevoResp = await fetch('https://api.brevo.com/v3/smtp/email', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'api-key': brevoApiKey,
-      },
-      body: JSON.stringify({
-        sender: { name: senderName, email: senderEmail },
-        to: [{ email: tutorEmail }],
-        subject: `Autorización Alcer+ para ${nombreMenor}`,
-        htmlContent: html,
-      }),
+    const text = `Hola,\n\n${nombreReal} se registró en Alcer+ de Supermercado Alcer e indicó tu correo como adulto responsable.\n\nCódigo de autorización (6 dígitos): ${codigo}\nO autorizá en 1 clic: ${linkAprobacion}\n\nSupermercado Alcer · Av. Garré 626, Carlos Tejedor.`;
+
+    const res = await enviarBrevo({
+      toEmail: tutorEmail,
+      subject: `Autorización Alcer+ para ${nombreReal}`,
+      htmlContent: html,
+      textContent: text,
     });
 
-    if (!brevoResp.ok) {
-      const errText = await brevoResp.text();
-      console.error('Brevo error:', errText);
+    if (!res.ok) {
       return new Response(
-        JSON.stringify({ ok: false, motivo: 'error_envio_email' }),
+        JSON.stringify({ ok: false, motivo: 'error_envio_email', detalle: res.error }),
         { status: 502, headers: { 'Content-Type': 'application/json' } }
       );
     }

@@ -159,38 +159,42 @@ export async function enviarBrevo({ toEmail, toName, subject, htmlContent, textC
   return { ok: true };
 }
 
-// Procesa un lote de la cola envios_email respetando tope diario (250 promocionales/día)
-export async function procesarLoteCola(sb, maxLote = 15) {
+// Pagina preferencias_marketing + perfiles para no truncar a 1000 filas
+export async function obtenerDestinatariosPaginados(sb) {
+  const todos = [];
+  const pageSize = 1000;
+  let from = 0;
+
+  while (true) {
+    const { data, error } = await sb
+      .from('preferencias_marketing')
+      .select('cliente_id, token_baja, perfiles:cliente_id(id, nombre, email, fecha_nacimiento, genero, localidad_normalizada, perfil_completo, estado_cuenta, rol)')
+      .eq('acepta_marketing', true)
+      .range(from, from + pageSize - 1);
+
+    if (error) throw error;
+    if (!data || data.length === 0) break;
+    todos.push(...data);
+    if (data.length < pageSize) break;
+    from += pageSize;
+  }
+
+  return todos;
+}
+
+// Procesa un lote atómico (FOR UPDATE SKIP LOCKED vía RPC) respetando tope diario
+export async function procesarLoteCola(sb, maxLote = 10) {
   const siteUrl = process.env.URL || 'https://alcer-plus.netlify.app';
   const limiteDiario = Number(process.env.BREVO_DAILY_PROMO_CAP || 250);
 
-  // Contar cuántos promocionales ya se enviaron hoy (UTC)
-  const inicioDia = new Date();
-  inicioDia.setUTCHours(0, 0, 0, 0);
+  const { data: pendientes, error: claimErr } = await sb.rpc('srv_reclamar_lote_emails', {
+    p_limite: maxLote,
+    p_limite_diario: limiteDiario,
+  });
 
-  const { count: enviadosHoy } = await sb
-    .from('envios_email')
-    .select('id', { count: 'exact', head: true })
-    .eq('estado', 'enviado')
-    .gte('enviado_en', inicioDia.toISOString());
-
-  const cupoRestante = Math.max(0, limiteDiario - (enviadosHoy || 0));
-  if (cupoRestante <= 0) {
-    return { procesados: 0, ok: 0, error: 0, cupo_agotado: true };
-  }
-
-  const tomar = Math.min(maxLote, cupoRestante);
-
-  const { data: pendientes } = await sb
-    .from('envios_email')
-    .select('id, campana_id, cliente_id, email_destino, nombre_destino, token_baja, intentos')
-    .eq('estado', 'pendiente')
-    .lt('intentos', 3)
-    .order('created_at', { ascending: true })
-    .limit(tomar);
-
+  if (claimErr) throw claimErr;
   if (!pendientes || pendientes.length === 0) {
-    return { procesados: 0, ok: 0, error: 0, cupo_agotado: false };
+    return { procesados: 0, ok: 0, error: 0 };
   }
 
   // Cargar campañas y beneficios activos una sola vez
@@ -244,19 +248,18 @@ export async function procesarLoteCola(sb, maxLote = 15) {
         .from('envios_email')
         .update({
           estado: 'enviado',
-          intentos: item.intentos + 1,
+          reclamado_en: null,
           enviado_en: new Date().toISOString(),
           ultimo_error: null,
         })
         .eq('id', item.id);
     } else {
       errCount++;
-      const nuevosIntentos = item.intentos + 1;
       await sb
         .from('envios_email')
         .update({
-          estado: nuevosIntentos >= 3 ? 'error' : 'pendiente',
-          intentos: nuevosIntentos,
+          estado: item.intentos >= 3 ? 'error' : 'pendiente',
+          reclamado_en: null,
           ultimo_error: res.error,
         })
         .eq('id', item.id);
@@ -268,7 +271,7 @@ export async function procesarLoteCola(sb, maxLote = 15) {
     const [{ count: cOk }, { count: cErr }, { count: cPend }] = await Promise.all([
       sb.from('envios_email').select('id', { count: 'exact', head: true }).eq('campana_id', cid).eq('estado', 'enviado'),
       sb.from('envios_email').select('id', { count: 'exact', head: true }).eq('campana_id', cid).eq('estado', 'error'),
-      sb.from('envios_email').select('id', { count: 'exact', head: true }).eq('campana_id', cid).eq('estado', 'pendiente'),
+      sb.from('envios_email').select('id', { count: 'exact', head: true }).eq('campana_id', cid).in('estado', ['pendiente', 'enviando']),
     ]);
 
     const nuevoEstado = (cPend || 0) > 0

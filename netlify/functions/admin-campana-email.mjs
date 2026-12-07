@@ -4,6 +4,7 @@ import {
   construirHtmlPromocional,
   enviarBrevo,
   getServiceSupabase,
+  obtenerDestinatariosPaginados,
   procesarLoteCola,
 } from './_email-utils.mjs';
 
@@ -77,11 +78,8 @@ export default async (req) => {
     const generoFiltro = (body.genero || '').trim();
     const siteUrl = process.env.URL || 'https://alcer-plus.netlify.app';
 
-    // Obtener destinatarios elegibles: clientes activos, perfil completo, >= 18 años y acepta_marketing = true
-    const { data: prefs } = await sb
-      .from('preferencias_marketing')
-      .select('cliente_id, token_baja, perfiles:cliente_id(id, nombre, email, fecha_nacimiento, genero, localidad_normalizada, perfil_completo, estado_cuenta, rol)')
-      .eq('acepta_marketing', true);
+    // Obtener destinatarios paginados (soporta >1000 clientes)
+    const prefs = await obtenerDestinatariosPaginados(sb);
 
     const destinatarios = (prefs || [])
       .map((r) => ({ ...r.perfiles, token_baja: r.token_baja }))
@@ -199,8 +197,8 @@ export default async (req) => {
         motivo: 'Campaña enviada desde panel admin',
       });
 
-      // Procesar primer lote inmediato (máx 12 para responder rápido dentro de los 10s)
-      const lote = await procesarLoteCola(sb, 12);
+      // Procesar primer lote inmediato (máx 10 atómico con SKIP LOCKED)
+      const lote = await procesarLoteCola(sb, 10);
 
       return new Response(
         JSON.stringify({

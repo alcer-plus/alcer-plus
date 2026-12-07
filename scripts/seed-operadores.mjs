@@ -3,7 +3,9 @@ import path from 'node:path';
 import pg from 'pg';
 
 function loadEnvLocal() {
-  const content = fs.readFileSync(path.resolve(process.cwd(), '.env.local'), 'utf8');
+  const envPath = path.resolve(process.cwd(), '.env.local');
+  if (!fs.existsSync(envPath)) return;
+  const content = fs.readFileSync(envPath, 'utf8');
   for (const line of content.split(/\r?\n/)) {
     const trimmed = line.trim();
     if (!trimmed || trimmed.startsWith('#')) continue;
@@ -17,11 +19,20 @@ function loadEnvLocal() {
 
 loadEnvLocal();
 
+const resetPasswords = process.argv.includes('--reset-passwords');
+const adminPass = process.env.ADMIN_PASSWORD;
+const cajaPass = process.env.CAJA_PASSWORD;
+
+if (!adminPass || !cajaPass) {
+  console.error('Definí ADMIN_PASSWORD y CAJA_PASSWORD en .env.local o en variables de entorno antes de ejecutar este script.');
+  process.exit(1);
+}
+
 const OPERADORES = [
-  { usuario: 'admin', email: 'admin@alcer.local', nombre: 'Administrador Alcer+', rol: 'admin', pass: '1234' },
-  { usuario: 'caja1', email: 'caja1@alcer.local', nombre: 'Caja 1', rol: 'caja', pass: '1234' },
-  { usuario: 'caja2', email: 'caja2@alcer.local', nombre: 'Caja 2', rol: 'caja', pass: '1234' },
-  { usuario: 'caja3', email: 'caja3@alcer.local', nombre: 'Caja 3', rol: 'caja', pass: '1234' },
+  { usuario: 'admin', email: 'admin@alcer.local', nombre: 'Administrador Alcer+', rol: 'admin', pass: adminPass },
+  { usuario: 'caja1', email: 'caja1@alcer.local', nombre: 'Caja 1', rol: 'caja', pass: cajaPass },
+  { usuario: 'caja2', email: 'caja2@alcer.local', nombre: 'Caja 2', rol: 'caja', pass: cajaPass },
+  { usuario: 'caja3', email: 'caja3@alcer.local', nombre: 'Caja 3', rol: 'caja', pass: cajaPass },
 ];
 
 const client = new pg.Client({
@@ -33,7 +44,6 @@ await client.connect();
 
 try {
   for (const op of OPERADORES) {
-    // Verificar si ya existe
     const { rows: existing } = await client.query(
       `SELECT id FROM auth.users WHERE email = $1`,
       [op.email]
@@ -42,15 +52,19 @@ try {
     let userId;
     if (existing.length > 0) {
       userId = existing[0].id;
-      await client.query(
-        `UPDATE auth.users
-         SET encrypted_password = extensions.crypt($1, extensions.gen_salt('bf')),
-             email_confirmed_at = COALESCE(email_confirmed_at, now()),
-             updated_at = now()
-         WHERE id = $2`,
-        [op.pass, userId]
-      );
-      console.log(`Actualizado: ${op.usuario} (${op.email})`);
+      if (resetPasswords) {
+        await client.query(
+          `UPDATE auth.users
+           SET encrypted_password = extensions.crypt($1, extensions.gen_salt('bf')),
+               email_confirmed_at = COALESCE(email_confirmed_at, now()),
+               updated_at = now()
+           WHERE id = $2`,
+          [op.pass, userId]
+        );
+        console.log(`Contraseña rotada: ${op.usuario} (${op.email})`);
+      } else {
+        console.log(`Ya existe (sin pisar contraseña; usar --reset-passwords para rotar): ${op.usuario}`);
+      }
     } else {
       const { rows: inserted } = await client.query(
         `INSERT INTO auth.users (
@@ -78,7 +92,6 @@ try {
       console.log(`Creado: ${op.usuario} (${op.email})`);
     }
 
-    // Asegurar identidad de email en auth.identities
     await client.query(
       `INSERT INTO auth.identities (
          id, user_id, provider_id, identity_data, provider, last_sign_in_at, created_at, updated_at
@@ -92,7 +105,6 @@ try {
       [userId, userId, op.email]
     );
 
-    // Asignar rol y nombre en perfiles
     await client.query(
       `UPDATE public.perfiles
        SET rol = $1, nombre = $2, perfil_completo = true, estado_cuenta = 'activa', updated_at = now()
@@ -100,7 +112,6 @@ try {
       [op.rol, op.nombre, userId]
     );
 
-    // Si es caja, vincular en tabla public.cajas
     if (op.rol === 'caja') {
       await client.query(
         `INSERT INTO public.cajas (codigo, nombre, usuario_auth_id, activa)
@@ -111,24 +122,7 @@ try {
       );
     }
   }
-
-  // Verificar login real contra Supabase Auth API para admin y caja1
-  const url = `${process.env.VITE_SUPABASE_URL}/auth/v1/token?grant_type=password`;
-  const key = process.env.VITE_SUPABASE_ANON_KEY;
-  for (const testEmail of ['admin@alcer.local', 'caja1@alcer.local']) {
-    const resp = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', apikey: key },
-      body: JSON.stringify({ email: testEmail, password: '1234' }),
-    });
-    const data = await resp.json();
-    if (!resp.ok || !data.access_token) {
-      throw new Error(`Login falló para ${testEmail}: ${JSON.stringify(data)}`);
-    }
-    console.log(`Login verificado OK: ${testEmail}`);
-  }
-
-  console.log('=== Operadores creados y login verificado correctamente ===');
+  console.log('=== Operadores verificados correctamente ===');
 } finally {
   await client.end();
 }

@@ -1,4 +1,4 @@
-import { calcularEdad, getServiceSupabase, procesarLoteCola } from './_email-utils.mjs';
+import { calcularEdad, getServiceSupabase, obtenerDestinatariosPaginados, procesarLoteCola } from './_email-utils.mjs';
 
 function obtenerClaveSemanaIso(fecha = new Date()) {
   const d = new Date(Date.UTC(fecha.getUTCFullYear(), fecha.getUTCMonth(), fecha.getUTCDate()));
@@ -49,10 +49,7 @@ export default async () => {
       return;
     }
 
-    const { data: prefs } = await sb
-      .from('preferencias_marketing')
-      .select('cliente_id, token_baja, perfiles:cliente_id(id, nombre, email, fecha_nacimiento, perfil_completo, estado_cuenta, rol)')
-      .eq('acepta_marketing', true);
+    const prefs = await obtenerDestinatariosPaginados(sb);
 
     const destinatarios = (prefs || [])
       .map((r) => ({ ...r.perfiles, token_baja: r.token_baja }))
@@ -83,7 +80,7 @@ export default async () => {
 
     if (cErr) throw cErr;
 
-    await sb.from('envios_email').insert(
+    const { error: envErr } = await sb.from('envios_email').insert(
       destinatarios.map((d) => ({
         campana_id: campana.id,
         cliente_id: d.id,
@@ -94,7 +91,13 @@ export default async () => {
       }))
     );
 
-    const lote = await procesarLoteCola(sb, 20);
+    if (envErr) {
+      // Evitar campaña huérfana que bloquee clave_semana
+      await sb.from('campanas_email').delete().eq('id', campana.id);
+      throw envErr;
+    }
+
+    const lote = await procesarLoteCola(sb, 10);
     console.log(`resumen-semanal-lunes ${claveSemana}:`, JSON.stringify(lote));
   } catch (err) {
     console.error('resumen-semanal-lunes error:', err.message);
