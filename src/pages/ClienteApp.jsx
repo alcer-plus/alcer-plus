@@ -60,9 +60,10 @@ export default function ClienteApp() {
   const [tutorMsg, setTutorMsg] = useState({ type: '', text: '' });
   const [tutorLoading, setTutorLoading] = useState(false);
 
-  // Escáner + código corto
+  // Escáner + código corto + pantalla de confirmación previa
   const [camaraActiva, setCamaraActiva] = useState(false);
   const [codigoManual, setCodigoManual] = useState('');
+  const [qrPreview, setQrPreview] = useState(null);
   const [scanMsg, setScanMsg] = useState({ type: '', text: '' });
   const [scanLoading, setScanLoading] = useState(false);
   const [exitoOverlay, setExitoOverlay] = useState(null);
@@ -243,7 +244,7 @@ export default function ClienteApp() {
         if (valor && !procesandoRef.current) {
           procesandoRef.current = true;
           detenerCamara();
-          acreditar({ p_token: valor, p_codigo_corto: null });
+          previsualizarQr({ p_token: valor, p_codigo_corto: null });
         }
       },
       {
@@ -276,6 +277,37 @@ export default function ClienteApp() {
     setCamaraActiva(false);
   }
 
+  async function previsualizarQr(params) {
+    setScanLoading(true);
+    setScanMsg({ type: '', text: '' });
+    try {
+      const { data, error } = await supabase.rpc('cliente_consultar_qr', params);
+      if (error) throw error;
+
+      if (!data?.ok) {
+        const mapa = {
+          qr_invalido_o_expirado: 'El QR ya fue usado, venció o el código es incorrecto.',
+          bloqueado_temporalmente: 'Demasiados intentos fallidos. Esperá 15 minutos antes de volver a intentar.',
+          perfil_incompleto: 'Completá tu perfil antes de sumar puntos.',
+          cuenta_no_activa: 'Tu cuenta no está activa para acreditar puntos.',
+          tutor_plazo_vencido: 'Venció el plazo de 72 horas para validar a tu adulto responsable.',
+        };
+        setScanMsg({ type: 'error', text: mapa[data?.motivo] || 'QR inválido o vencido.' });
+        return;
+      }
+
+      setQrPreview({
+        ...data,
+        params,
+      });
+    } catch (err) {
+      setScanMsg({ type: 'error', text: err.message || 'Error al consultar el QR.' });
+    } finally {
+      setScanLoading(false);
+      procesandoRef.current = false;
+    }
+  }
+
   async function acreditar(params) {
     setScanLoading(true);
     setScanMsg({ type: '', text: '' });
@@ -292,11 +324,13 @@ export default function ClienteApp() {
           tutor_plazo_vencido: 'Venció el plazo de 72 horas para validar a tu adulto responsable.',
         };
         setScanMsg({ type: 'error', text: mapa[data?.motivo] || 'No se pudo acreditar el QR.' });
+        setQrPreview(null);
         return;
       }
 
       if (navigator.vibrate) navigator.vibrate([80, 40, 80]);
       setCodigoManual('');
+      setQrPreview(null);
       setExitoOverlay({
         puntos: data.puntos_acreditados,
         saldo: data.saldo_disponible,
@@ -746,60 +780,94 @@ export default function ClienteApp() {
               </div>
             )}
 
-            {camaraActiva ? (
-              <>
-                <div className="scanner-box">
-                  <video ref={videoRef} playsInline muted />
+            {qrPreview ? (
+              <div style={{ border: '2px solid var(--alcer-blue)', borderRadius: 16, padding: 18, textAlign: 'center' }}>
+                <div className="topbar-badge" style={{ display: 'inline-block', marginBottom: 8 }}>
+                  Resumen de compra · {qrPreview.caja_nombre}
                 </div>
-                <button type="button" className="btn btn-outline btn-full" onClick={detenerCamara}>
-                  Cerrar cámara
+                <p style={{ margin: '6px 0 4px', color: 'var(--text-muted)', fontSize: '0.95rem' }}>
+                  Compra por <strong style={{ color: 'var(--text)', fontSize: '1.15rem' }}>{formatPesosDesdeCentavos(qrPreview.monto_centavos)}</strong>
+                </p>
+                <div style={{ fontSize: '1.85rem', fontWeight: 900, color: 'var(--alcer-orange)', margin: '8px 0 16px' }}>
+                  +{formatPuntos(qrPreview.puntos_calculados)} puntos
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-primary btn-full btn-lg"
+                  disabled={scanLoading}
+                  onClick={() => acreditar(qrPreview.params)}
+                >
+                  <CheckCircle2 size={20} />
+                  {scanLoading ? 'Acreditando...' : 'Confirmar y sumar puntos'}
                 </button>
-              </>
-            ) : (
-              <button
-                type="button"
-                className="btn btn-primary btn-full btn-lg"
-                onClick={() => {
-                  setScanMsg({ type: '', text: '' });
-                  setCamaraActiva(true);
-                }}
-                disabled={scanLoading}
-              >
-                <Camera size={22} />
-                Escanear código QR
-              </button>
-            )}
-
-            <hr style={{ border: 'none', borderTop: '1px solid var(--border)', margin: '20px 0 16px' }} />
-
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (codigoManual.trim()) {
-                  acreditar({ p_token: null, p_codigo_corto: codigoManual.trim() });
-                }
-              }}
-            >
-              <div className="field" style={{ marginBottom: 10 }}>
-                <label>¿Problemas con la cámara? Ingresá el código de 8 letras</label>
-                <input
-                  type="text"
-                  maxLength={10}
-                  placeholder="Ej: AB3K9P2M"
-                  value={codigoManual}
-                  onChange={(e) => setCodigoManual(e.target.value.toUpperCase())}
-                  style={{ textTransform: 'uppercase', letterSpacing: '0.1em', fontWeight: 700 }}
-                />
+                <button
+                  type="button"
+                  className="btn btn-outline btn-full"
+                  style={{ marginTop: 10 }}
+                  disabled={scanLoading}
+                  onClick={() => setQrPreview(null)}
+                >
+                  Cancelar
+                </button>
               </div>
-              <button
-                type="submit"
-                className="btn btn-blue btn-full"
-                disabled={scanLoading || codigoManual.trim().length < 6}
-              >
-                <KeyRound size={18} />
-                {scanLoading ? 'Validando...' : 'Sumar con código'}
-              </button>
-            </form>
+            ) : (
+              <>
+                {camaraActiva ? (
+                  <>
+                    <div className="scanner-box">
+                      <video ref={videoRef} playsInline muted />
+                    </div>
+                    <button type="button" className="btn btn-outline btn-full" onClick={detenerCamara}>
+                      Cerrar cámara
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-full btn-lg"
+                    onClick={() => {
+                      setScanMsg({ type: '', text: '' });
+                      setCamaraActiva(true);
+                    }}
+                    disabled={scanLoading}
+                  >
+                    <Camera size={22} />
+                    Escanear código QR
+                  </button>
+                )}
+
+                <hr style={{ border: 'none', borderTop: '1px solid var(--border)', margin: '20px 0 16px' }} />
+
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (codigoManual.trim()) {
+                      previsualizarQr({ p_token: null, p_codigo_corto: codigoManual.trim() });
+                    }
+                  }}
+                >
+                  <div className="field" style={{ marginBottom: 10 }}>
+                    <label>¿Problemas con la cámara? Ingresá el código de 8 letras</label>
+                    <input
+                      type="text"
+                      maxLength={10}
+                      placeholder="Ej: AB3K9P2M"
+                      value={codigoManual}
+                      onChange={(e) => setCodigoManual(e.target.value.toUpperCase())}
+                      style={{ textTransform: 'uppercase', letterSpacing: '0.1em', fontWeight: 700 }}
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    className="btn btn-blue btn-full"
+                    disabled={scanLoading || codigoManual.trim().length < 6}
+                  >
+                    <KeyRound size={18} />
+                    {scanLoading ? 'Consultando...' : 'Continuar con código'}
+                  </button>
+                </form>
+              </>
+            )}
           </div>
         )}
 
