@@ -36,14 +36,39 @@ export default async (req) => {
 
     const sb = getServiceSupabase();
     const adminId = userData.user.id;
-    const { data: adminPerfil } = await sb
+    const { data: adminPerfil, error: perfErr } = await sb
       .from('perfiles')
       .select('rol, email, nombre')
       .eq('id', adminId)
-      .single();
+      .maybeSingle();
 
-    if (adminPerfil?.rol !== 'admin') {
-      return new Response(JSON.stringify({ ok: false, motivo: 'acceso_denegado' }), { status: 403 });
+    if (perfErr) {
+      return new Response(
+        JSON.stringify({ ok: false, motivo: 'error_service_role_key', detalle: perfErr.message }),
+        { status: 500, headers: { 'Content-Type': 'application/json' } }
+      );
+    }
+
+    if (!adminPerfil) {
+      return new Response(
+        JSON.stringify({
+          ok: false,
+          motivo: 'service_role_sin_permisos',
+          detalle: 'Revisá que SUPABASE_SERVICE_ROLE_KEY en Netlify sea la Secret/service_role key y no la Publishable key.',
+        }),
+        { status: 500, headers: { 'Content-Type': 'application/json' } }
+      );
+    }
+
+    if (adminPerfil.rol !== 'admin') {
+      return new Response(
+        JSON.stringify({
+          ok: false,
+          motivo: 'acceso_denegado',
+          detalle: `Sesión actual tiene rol "${adminPerfil.rol}" (${adminPerfil.email}). Cerrá sesión y volvé a entrar como admin.`,
+        }),
+        { status: 403, headers: { 'Content-Type': 'application/json' } }
+      );
     }
 
     const body = await req.json();

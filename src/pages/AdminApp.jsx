@@ -31,6 +31,10 @@ export default function AdminApp() {
 
   useEffect(() => {
     checkSession();
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (!session) setPerfil(null);
+    });
+    return () => listener.subscription.unsubscribe();
   }, []);
 
   async function checkSession() {

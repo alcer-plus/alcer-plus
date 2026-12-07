@@ -95,7 +95,7 @@ export default function AdminEmailsTab({ resumenSemanalActivo, onToggleResumen }
         email_prueba: emailPrueba.trim(),
       });
       if (!res?.ok) {
-        setMsg({ type: 'error', text: res?.error || res?.motivo || 'No se pudo enviar la prueba.' });
+        setMsg({ type: 'error', text: res?.detalle || res?.error || res?.motivo || 'No se pudo enviar la prueba.' });
         return;
       }
       setMsg({ type: 'success', text: `Correo de prueba enviado a ${emailPrueba.trim()}.` });
@@ -131,7 +131,7 @@ export default function AdminEmailsTab({ resumenSemanalActivo, onToggleResumen }
           sin_destinatarios: 'No hay clientes mayores de 18 suscriptos con esos filtros.',
           esperar_cooldown: 'Esperá 2 minutos antes de lanzar otra campaña manual.',
         };
-        setMsg({ type: 'error', text: mapa[res?.motivo] || res?.motivo || 'No se pudo crear la campaña.' });
+        setMsg({ type: 'error', text: res?.detalle || mapa[res?.motivo] || res?.motivo || 'No se pudo crear la campaña.' });
         return;
       }
       setMsg({
