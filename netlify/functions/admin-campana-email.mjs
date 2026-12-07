@@ -1,0 +1,199 @@
+import { createClient } from '@supabase/supabase-js';
+import {
+  calcularEdad,
+  construirHtmlPromocional,
+  enviarBrevo,
+  getServiceSupabase,
+  procesarLoteCola,
+} from './_email-utils.mjs';
+
+function normalizarTxt(t) {
+  return (t || '')
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\s+/g, ' ');
+}
+
+export default async (req) => {
+  if (req.method !== 'POST') {
+    return new Response(JSON.stringify({ ok: false }), { status: 405 });
+  }
+
+  const authHeader = req.headers.get('authorization');
+  if (!authHeader?.startsWith('Bearer ')) {
+    return new Response(JSON.stringify({ ok: false, motivo: 'no_autenticado' }), { status: 401 });
+  }
+
+  try {
+    const token = authHeader.slice(7);
+    const anonSb = createClient(process.env.VITE_SUPABASE_URL, process.env.VITE_SUPABASE_ANON_KEY);
+    const { data: userData, error: uErr } = await anonSb.auth.getUser(token);
+    if (uErr || !userData?.user) {
+      return new Response(JSON.stringify({ ok: false, motivo: 'token_invalido' }), { status: 401 });
+    }
+
+    const sb = getServiceSupabase();
+    const adminId = userData.user.id;
+    const { data: adminPerfil } = await sb
+      .from('perfiles')
+      .select('rol, email, nombre')
+      .eq('id', adminId)
+      .single();
+
+    if (adminPerfil?.rol !== 'admin') {
+      return new Response(JSON.stringify({ ok: false, motivo: 'acceso_denegado' }), { status: 403 });
+    }
+
+    const body = await req.json();
+    const accion = body.accion || 'preview_destinatarios';
+    const localidadFiltro = normalizarTxt(body.localidad || '');
+    const generoFiltro = (body.genero || '').trim();
+    const siteUrl = process.env.URL || 'https://alcer-plus.netlify.app';
+
+    // Obtener destinatarios elegibles: clientes activos, perfil completo, >= 18 años y acepta_marketing = true
+    const { data: prefs } = await sb
+      .from('preferencias_marketing')
+      .select('cliente_id, token_baja, perfiles:cliente_id(id, nombre, email, fecha_nacimiento, genero, localidad_normalizada, perfil_completo, estado_cuenta, rol)')
+      .eq('acepta_marketing', true);
+
+    const destinatarios = (prefs || [])
+      .map((r) => ({ ...r.perfiles, token_baja: r.token_baja }))
+      .filter((c) => {
+        if (!c || c.rol !== 'cliente' || !c.perfil_completo || c.estado_cuenta !== 'activa') return false;
+        const edad = calcularEdad(c.fecha_nacimiento);
+        if (edad === null || edad < 18) return false; // Menores excluidos de marketing
+        if (localidadFiltro && c.localidad_normalizada !== localidadFiltro) return false;
+        if (generoFiltro && c.genero !== generoFiltro) return false;
+        return true;
+      });
+
+    if (accion === 'preview_destinatarios') {
+      return new Response(JSON.stringify({ ok: true, total: destinatarios.length }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+
+    const asunto = (body.asunto || '').trim();
+    const cuerpoTexto = (body.cuerpo_texto || '').trim();
+    const incluyeBeneficios = Boolean(body.incluye_beneficios);
+
+    if (!asunto || !cuerpoTexto) {
+      return new Response(JSON.stringify({ ok: false, motivo: 'faltan_asunto_o_mensaje' }), {
+        status: 400,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+
+    if (accion === 'enviar_prueba') {
+      const emailPrueba = (body.email_prueba || '').trim();
+      if (!emailPrueba || !emailPrueba.includes('@')) {
+        return new Response(JSON.stringify({ ok: false, motivo: 'email_prueba_invalido' }), { status: 400 });
+      }
+      const { data: beneficiosActivos } = incluyeBeneficios
+        ? await sb.from('beneficios').select('titulo, descripcion, tipo, puntos_requeridos, porcentaje_descuento, stock').eq('activo', true).order('puntos_requeridos', { ascending: true })
+        : { data: [] };
+
+      const { html, text } = construirHtmlPromocional({
+        nombreCliente: 'Prueba Admin',
+        cuerpoTexto,
+        beneficios: beneficiosActivos || [],
+        tokenBaja: 'prueba-sin-efecto',
+        siteUrl,
+      });
+
+      const res = await enviarBrevo({
+        toEmail: emailPrueba,
+        toName: 'Prueba Alcer+',
+        subject: `[PRUEBA] ${asunto}`,
+        htmlContent: html,
+        textContent: text,
+      });
+
+      return new Response(JSON.stringify(res), {
+        status: res.ok ? 200 : 502,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+
+    if (accion === 'encolar_y_enviar') {
+      if (destinatarios.length === 0) {
+        return new Response(JSON.stringify({ ok: false, motivo: 'sin_destinatarios' }), { status: 400 });
+      }
+
+      // Cooldown de 2 minutos entre campañas manuales para evitar doble clic accidental
+      const { data: ultima } = await sb
+        .from('campanas_email')
+        .select('created_at')
+        .eq('tipo', 'manual')
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+
+      if (ultima && Date.now() - new Date(ultima.created_at).getTime() < 120000) {
+        return new Response(JSON.stringify({ ok: false, motivo: 'esperar_cooldown' }), { status: 429 });
+      }
+
+      const { data: campana, error: cErr } = await sb
+        .from('campanas_email')
+        .insert({
+          tipo: 'manual',
+          asunto,
+          cuerpo_texto: cuerpoTexto,
+          incluye_beneficios: incluyeBeneficios,
+          filtros_json: { localidad: localidadFiltro || null, genero: generoFiltro || null },
+          destinatarios_total: destinatarios.length,
+          estado: 'en_cola',
+          creado_por: adminId,
+        })
+        .select('*')
+        .single();
+
+      if (cErr) throw cErr;
+
+      const filasCola = destinatarios.map((d) => ({
+        campana_id: campana.id,
+        cliente_id: d.id,
+        email_destino: d.email,
+        nombre_destino: d.nombre,
+        token_baja: d.token_baja,
+        estado: 'pendiente',
+      }));
+
+      await sb.from('envios_email').insert(filasCola);
+
+      await sb.from('auditoria').insert({
+        actor_id: adminId,
+        rol: 'admin',
+        accion: 'crear_campana_email',
+        entidad: 'campanas_email',
+        entidad_id: campana.id,
+        despues_json: { asunto, destinatarios_total: destinatarios.length },
+        motivo: 'Campaña enviada desde panel admin',
+      });
+
+      // Procesar primer lote inmediato (máx 12 para responder rápido dentro de los 10s)
+      const lote = await procesarLoteCola(sb, 12);
+
+      return new Response(
+        JSON.stringify({
+          ok: true,
+          campana_id: campana.id,
+          destinatarios_total: destinatarios.length,
+          lote_inicial: lote,
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    }
+
+    return new Response(JSON.stringify({ ok: false, motivo: 'accion_invalida' }), { status: 400 });
+  } catch (err) {
+    console.error('admin-campana-email error:', err);
+    return new Response(JSON.stringify({ ok: false, motivo: err.message || 'error_interno' }), {
+      status: 500,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }
+};

@@ -45,7 +45,9 @@ export default function ClienteApp() {
     tutor_telefono: '',
     acepta_tyc: false,
     acepta_privacidad: false,
+    acepta_marketing: false,
   });
+  const [aceptaMarketingPerfil, setAceptaMarketingPerfil] = useState(false);
   const [obError, setObError] = useState('');
   const [obLoading, setObLoading] = useState(false);
 
@@ -95,12 +97,14 @@ export default function ClienteApp() {
 
   async function cargarTodo(user) {
     setChecking(true);
-    const [{ data: p }, { data: cfg }] = await Promise.all([
+    const [{ data: p }, { data: cfg }, { data: prefMkt }] = await Promise.all([
       supabase.from('perfiles').select('*').eq('id', user.id).single(),
       supabase.from('configuracion_puntos').select('permitir_menores_13_17, minimo_puntos_canje').is('vigente_hasta', null).single(),
+      supabase.from('preferencias_marketing').select('acepta_marketing').eq('cliente_id', user.id).maybeSingle(),
     ]);
 
     if (cfg) setConfigActiva(cfg);
+    if (prefMkt) setAceptaMarketingPerfil(Boolean(prefMkt.acepta_marketing));
 
     if (p) {
       setPerfil(p);
@@ -356,6 +360,22 @@ export default function ClienteApp() {
         await enviarEmailTutor(obForm.tutor_email.trim(), obForm.tutor_telefono.trim(), obForm.nombre.trim());
       }
 
+      if (obForm.acepta_marketing) {
+        await supabase.rpc('cliente_actualizar_marketing', {
+          p_acepta: true,
+          p_origen: 'onboarding',
+        });
+      }
+
+      // Disparar mail de bienvenida transaccional en segundo plano (no bloquea el alta)
+      const { data: { session: curSess } } = await supabase.auth.getSession();
+      if (curSess?.access_token) {
+        fetch('/.netlify/functions/enviar-bienvenida', {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${curSess.access_token}` },
+        }).catch(() => {});
+      }
+
       if (session?.user) {
         await cargarTodo(session.user);
       }
@@ -376,6 +396,10 @@ export default function ClienteApp() {
     if (error) {
       setEditMsg(error.message);
     } else {
+      await supabase.rpc('cliente_actualizar_marketing', {
+        p_acepta: aceptaMarketingPerfil,
+        p_origen: 'perfil',
+      });
       setEditMsg('Datos actualizados.');
       if (session?.user) await cargarTodo(session.user);
     }
@@ -552,6 +576,17 @@ export default function ClienteApp() {
               />
               <span>
                 Acepto la <strong>Política de Privacidad</strong> y el tratamiento de mis datos personales (v1.0).
+              </span>
+            </label>
+
+            <label className="checkbox-row">
+              <input
+                type="checkbox"
+                checked={obForm.acepta_marketing}
+                onChange={(e) => setObForm({ ...obForm, acepta_marketing: e.target.checked })}
+              />
+              <span>
+                Quiero recibir ofertas, beneficios y novedades de Supermercado Alcer por email <em>(opcional)</em>.
               </span>
             </label>
 
@@ -898,6 +933,15 @@ export default function ClienteApp() {
                 <label>Fecha de nacimiento (solo lectura)</label>
                 <input type="text" value={formatFechaCorta(perfil.fecha_nacimiento)} disabled />
               </div>
+
+              <label className="checkbox-row" style={{ marginBottom: 14 }}>
+                <input
+                  type="checkbox"
+                  checked={aceptaMarketingPerfil}
+                  onChange={(e) => setAceptaMarketingPerfil(e.target.checked)}
+                />
+                <span>Recibir novedades y beneficios por email</span>
+              </label>
 
               <button type="submit" className="btn btn-blue btn-full" style={{ marginBottom: 10 }}>
                 Guardar cambios

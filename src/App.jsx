@@ -6,6 +6,7 @@ const ClienteApp = lazy(() => import('./pages/ClienteApp'));
 const CajaApp = lazy(() => import('./pages/CajaApp'));
 const AdminApp = lazy(() => import('./pages/AdminApp'));
 const AutorizarTutorPage = lazy(() => import('./pages/AutorizarTutorPage'));
+const BajaEmailsPage = lazy(() => import('./pages/BajaEmailsPage'));
 
 function Loader() {
   return (
@@ -26,6 +27,7 @@ export default function App() {
         <Route path="/caja" element={<CajaApp />} />
         <Route path="/admin" element={<AdminApp />} />
         <Route path="/autorizar-tutor" element={<AutorizarTutorPage />} />
+        <Route path="/baja-emails" element={<BajaEmailsPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </Suspense>

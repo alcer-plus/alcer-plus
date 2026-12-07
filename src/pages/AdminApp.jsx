@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
-import { Gift, LogOut, Save, Settings, Users } from 'lucide-react';
+import { Gift, LogOut, Mail, Save, Settings, Users } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { formatPesosDesdeCentavos, formatPuntos } from '../lib/format';
 import OperadorLogin from '../components/OperadorLogin';
 import AdminClientesTab from '../components/AdminClientesTab';
 import AdminBeneficiosTab from '../components/AdminBeneficiosTab';
+import AdminEmailsTab from '../components/AdminEmailsTab';
 
 export default function AdminApp() {
   const [perfil, setPerfil] = useState(null);
@@ -165,6 +166,9 @@ export default function AdminApp() {
           </button>
           <button className={`tab-btn ${tab === 'beneficios' ? 'active' : ''}`} onClick={() => setTab('beneficios')}>
             <Gift size={18} /> Ofertas y Catálogo
+          </button>
+          <button className={`tab-btn ${tab === 'emails' ? 'active' : ''}`} onClick={() => setTab('emails')}>
+            <Mail size={18} /> Emails
           </button>
           <button className={`tab-btn ${tab === 'config' ? 'active' : ''}`} onClick={() => setTab('config')}>
             <Settings size={18} /> Puntos
@@ -328,6 +332,13 @@ export default function AdminApp() {
         )}
 
         {tab === 'beneficios' && <AdminBeneficiosTab />}
+
+        {tab === 'emails' && (
+          <AdminEmailsTab
+            resumenSemanalActivo={Boolean(config?.resumen_semanal_activo)}
+            onToggleResumen={(nuevoValor) => setConfig((prev) => (prev ? { ...prev, resumen_semanal_activo: nuevoValor } : prev))}
+          />
+        )}
 
         {tab === 'clientes' && <AdminClientesTab />}
       </main>
