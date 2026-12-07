@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
+import ClienteBeneficiosTab from '../components/ClienteBeneficiosTab';
 import {
   formatFechaCorta,
   formatFechaHora,
@@ -776,15 +777,14 @@ export default function ClienteApp() {
           </div>
         )}
 
-        {tab === 'beneficios' && (
-          <div className="card">
-            <h2 style={{ margin: '0 0 8px', color: 'var(--alcer-blue)', fontSize: '1.2rem' }}>
-              Ofertas y Catálogo
-            </h2>
-            <p style={{ color: 'var(--text-muted)', margin: 0 }}>
-              Muy pronto vas a poder canjear tus puntos por descuentos y premios desde acá. ¡Seguí sumando!
-            </p>
-          </div>
+        {tab === 'beneficios' && perfil && (
+          <ClienteBeneficiosTab
+            perfil={perfil}
+            resumen={resumen}
+            configActiva={configActiva}
+            tutorEstado={tutorEstado}
+            onActualizado={() => session?.user && refrescarPuntos(session.user.id)}
+          />
         )}
       </main>
 

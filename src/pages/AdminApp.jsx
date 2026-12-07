@@ -4,6 +4,7 @@ import { supabase } from '../lib/supabase';
 import { formatPesosDesdeCentavos, formatPuntos } from '../lib/format';
 import OperadorLogin from '../components/OperadorLogin';
 import AdminClientesTab from '../components/AdminClientesTab';
+import AdminBeneficiosTab from '../components/AdminBeneficiosTab';
 
 export default function AdminApp() {
   const [perfil, setPerfil] = useState(null);
@@ -326,14 +327,7 @@ export default function AdminApp() {
           </div>
         )}
 
-        {tab === 'beneficios' && (
-          <div className="card">
-            <h2 style={{ marginTop: 0, color: 'var(--alcer-blue)' }}>Ofertas y Catálogo</h2>
-            <p style={{ color: 'var(--text-muted)' }}>
-              La tabla <code>beneficios</code> ya está creada en Supabase. Esta pestaña se activa en la <strong>Fase 3</strong>.
-            </p>
-          </div>
-        )}
+        {tab === 'beneficios' && <AdminBeneficiosTab />}
 
         {tab === 'clientes' && <AdminClientesTab />}
       </main>
