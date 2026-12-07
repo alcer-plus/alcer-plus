@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { RefreshCw, Search, Shield, SlidersHorizontal, X } from 'lucide-react';
+import { RefreshCw, Search, SlidersHorizontal, X } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import {
   formatFechaCorta,
@@ -28,12 +28,8 @@ export default function AdminClientesTab() {
   const [ajusteLoading, setAjusteLoading] = useState(false);
   const [ajusteMsg, setAjusteMsg] = useState({ type: '', text: '' });
 
-  // Auditoría
-  const [auditoria, setAuditoria] = useState([]);
-
   useEffect(() => {
     cargarClientes();
-    cargarAuditoria();
   }, []);
 
   async function cargarClientes(customFiltros = filtros) {
@@ -48,15 +44,6 @@ export default function AdminClientesTab() {
       setClientes(data);
     }
     setLoading(false);
-  }
-
-  async function cargarAuditoria() {
-    const { data } = await supabase
-      .from('auditoria')
-      .select('id, accion, entidad, motivo, created_at')
-      .order('created_at', { ascending: false })
-      .limit(15);
-    if (data) setAuditoria(data);
   }
 
   async function abrirDetalle(cli) {
@@ -102,7 +89,7 @@ export default function AdminClientesTab() {
 
       const actualizado = { ...seleccionado, puntos_disponibles: data.saldo_disponible };
       setSeleccionado(actualizado);
-      await Promise.all([abrirDetalle(actualizado), cargarClientes(), cargarAuditoria()]);
+      await Promise.all([abrirDetalle(actualizado), cargarClientes()]);
     } catch (err) {
       setAjusteMsg({ type: 'error', text: err.message || 'No se pudo aplicar el ajuste.' });
     } finally {
@@ -223,26 +210,6 @@ export default function AdminClientesTab() {
               </tbody>
             </table>
           </div>
-        )}
-      </div>
-
-      {/* Auditoría reciente */}
-      <div className="card">
-        <h3 style={{ margin: '0 0 10px', color: 'var(--alcer-blue)', display: 'flex', alignItems: 'center', gap: 8 }}>
-          <Shield size={18} /> Últimos eventos de auditoría
-        </h3>
-        {auditoria.length === 0 ? (
-          <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: '0.9rem' }}>Sin registros aún.</p>
-        ) : (
-          auditoria.map((a) => (
-            <div key={a.id} className="mov-item">
-              <div>
-                <div style={{ fontWeight: 700 }}>{a.accion}</div>
-                <small style={{ color: 'var(--text-muted)' }}>{a.motivo || a.entidad}</small>
-              </div>
-              <small style={{ color: 'var(--text-muted)' }}>{formatFechaHora(a.created_at)}</small>
-            </div>
-          ))
         )}
       </div>
 

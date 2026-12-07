@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { CalendarClock, Mail, RefreshCw, Send, TestTube2 } from 'lucide-react';
+import { CalendarClock, Mail, RefreshCw, Send } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { formatFechaHora, LOCALIDADES_ZONA } from '../lib/format';
 
@@ -9,7 +9,6 @@ export default function AdminEmailsTab({ resumenSemanalActivo, onToggleResumen }
   const [incluyeBeneficios, setIncluyeBeneficios] = useState(true);
   const [localidad, setLocalidad] = useState('');
   const [genero, setGenero] = useState('');
-  const [emailPrueba, setEmailPrueba] = useState('');
 
   const [destinatariosCount, setDestinatariosCount] = useState(null);
   const [campanas, setCampanas] = useState([]);
@@ -76,33 +75,6 @@ export default function AdminEmailsTab({ resumenSemanalActivo, onToggleResumen }
       setMsg({ type: 'error', text: err.message || 'No se pudo cambiar el estado.' });
     } finally {
       setToggleLoading(false);
-    }
-  }
-
-  async function handleEnviarPrueba() {
-    setMsg({ type: '', text: '' });
-    if (!emailPrueba.trim() || !asunto.trim() || !cuerpo.trim()) {
-      setMsg({ type: 'error', text: 'Completá asunto, mensaje y un correo de prueba.' });
-      return;
-    }
-    setLoading(true);
-    try {
-      const res = await callAdminEmailFn({
-        accion: 'enviar_prueba',
-        asunto,
-        cuerpo_texto: cuerpo,
-        incluye_beneficios: incluyeBeneficios,
-        email_prueba: emailPrueba.trim(),
-      });
-      if (!res?.ok) {
-        setMsg({ type: 'error', text: res?.detalle || res?.error || res?.motivo || 'No se pudo enviar la prueba.' });
-        return;
-      }
-      setMsg({ type: 'success', text: `Correo de prueba enviado a ${emailPrueba.trim()}.` });
-    } catch (err) {
-      setMsg({ type: 'error', text: err.message || 'Error al enviar prueba.' });
-    } finally {
-      setLoading(false);
     }
   }
 
@@ -265,20 +237,6 @@ export default function AdminEmailsTab({ resumenSemanalActivo, onToggleResumen }
           <div className="alert alert-warn">
             Destinatarios alcanzados (suscriptos mayores de 18):{' '}
             <strong>{destinatariosCount != null ? destinatariosCount : 'calculando...'}</strong>
-          </div>
-
-          {/* Envío de prueba */}
-          <div style={{ display: 'flex', gap: 8, marginBottom: 14, flexWrap: 'wrap' }}>
-            <input
-              type="email"
-              placeholder="Tu email para enviar una prueba antes..."
-              value={emailPrueba}
-              onChange={(e) => setEmailPrueba(e.target.value)}
-              style={{ flex: 1, minWidth: 220, padding: '10px 12px', border: '1.5px solid var(--border)', borderRadius: 10 }}
-            />
-            <button type="button" className="btn btn-outline" disabled={loading} onClick={handleEnviarPrueba}>
-              <TestTube2 size={16} /> Enviar prueba
-            </button>
           </div>
 
           <button type="submit" className="btn btn-primary btn-lg" disabled={loading || destinatariosCount === 0}>
