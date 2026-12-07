@@ -9,7 +9,7 @@ import AdminBeneficiosTab from '../components/AdminBeneficiosTab';
 export default function AdminApp() {
   const [perfil, setPerfil] = useState(null);
   const [checking, setChecking] = useState(true);
-  const [tab, setTab] = useState('config');
+  const [tab, setTab] = useState('clientes');
 
   const [config, setConfig] = useState(null);
   const [form, setForm] = useState({
@@ -160,14 +160,14 @@ export default function AdminApp() {
 
       <main className="container">
         <div className="tabs">
-          <button className={`tab-btn ${tab === 'config' ? 'active' : ''}`} onClick={() => setTab('config')}>
-            <Settings size={18} /> Puntos
+          <button className={`tab-btn ${tab === 'clientes' ? 'active' : ''}`} onClick={() => setTab('clientes')}>
+            <Users size={18} /> Clientes
           </button>
           <button className={`tab-btn ${tab === 'beneficios' ? 'active' : ''}`} onClick={() => setTab('beneficios')}>
             <Gift size={18} /> Ofertas y Catálogo
           </button>
-          <button className={`tab-btn ${tab === 'clientes' ? 'active' : ''}`} onClick={() => setTab('clientes')}>
-            <Users size={18} /> Clientes
+          <button className={`tab-btn ${tab === 'config' ? 'active' : ''}`} onClick={() => setTab('config')}>
+            <Settings size={18} /> Puntos
           </button>
         </div>
 

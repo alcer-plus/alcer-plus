@@ -21,6 +21,7 @@ export default function CajaApp() {
   const [segundosRestantes, setSegundosRestantes] = useState(0);
   const [confirmacionViva, setConfirmacionViva] = useState(null);
   const [ultimosQr, setUltimosQr] = useState([]);
+  const [canjesPendientesCount, setCanjesPendientesCount] = useState(0);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
@@ -104,6 +105,31 @@ export default function CajaApp() {
     return () => {
       supabase.removeChannel(channel);
     };
+  }, [caja?.id]);
+
+  // Contador en vivo de solicitudes de canje pendientes (notificación en la pestaña Aceptar Canjes)
+  useEffect(() => {
+    if (!caja?.id) return;
+
+    async function actualizarCountCanjes() {
+      const { count } = await supabase
+        .from('canjes')
+        .select('id', { count: 'exact', head: true })
+        .eq('estado', 'reservado')
+        .gt('expira_en', new Date().toISOString());
+      setCanjesPendientesCount(count || 0);
+    }
+
+    actualizarCountCanjes();
+
+    const chCanjes = supabase
+      .channel(`caja-canjes-badge-${caja.id}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'canjes' }, () => {
+        actualizarCountCanjes();
+      })
+      .subscribe();
+
+    return () => supabase.removeChannel(chCanjes);
   }, [caja?.id]);
 
   // Cuenta regresiva del QR activo
@@ -256,6 +282,20 @@ export default function CajaApp() {
           </button>
           <button className={`tab-btn ${tab === 'canjes' ? 'active' : ''}`} onClick={() => setTab('canjes')}>
             <Gift size={18} /> Aceptar Canjes
+            {canjesPendientesCount > 0 && (
+              <span
+                style={{
+                  background: 'var(--alcer-orange)',
+                  color: '#fff',
+                  borderRadius: 999,
+                  padding: '2px 8px',
+                  fontSize: '0.78rem',
+                  fontWeight: 900,
+                }}
+              >
+                {canjesPendientesCount}
+              </span>
+            )}
           </button>
           <button className={`tab-btn ${tab === 'clientes' ? 'active' : ''}`} onClick={() => setTab('clientes')}>
             <Users size={18} /> Clientes
@@ -402,7 +442,7 @@ export default function CajaApp() {
           </div>
         )}
 
-        {tab === 'canjes' && <CajaCanjesTab />}
+        {tab === 'canjes' && <CajaCanjesTab onPendientesChange={setCanjesPendientesCount} />}
 
         {tab === 'clientes' && <CajaClientesTab />}
       </main>

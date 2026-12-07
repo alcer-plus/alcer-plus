@@ -1,99 +1,90 @@
-import { useEffect, useRef, useState } from 'react';
-import QrScanner from 'qr-scanner';
-import { Camera, CheckCircle2, Gift, KeyRound, XCircle } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Bell, CheckCircle2, Gift, KeyRound, RefreshCw, Tag } from 'lucide-react';
 import { supabase } from '../lib/supabase';
-import { formatPuntos } from '../lib/format';
+import { formatFechaHora, formatPuntos } from '../lib/format';
 
-export default function CajaCanjesTab() {
-  const [camaraActiva, setCamaraActiva] = useState(false);
+export default function CajaCanjesTab({ onPendientesChange }) {
+  const [pendientes, setPendientes] = useState([]);
   const [codigo, setCodigo] = useState('');
-  const [canje, setCanje] = useState(null);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [confirmandoId, setConfirmandoId] = useState(null);
   const [error, setError] = useState('');
   const [exito, setExito] = useState(null);
 
-  const videoRef = useRef(null);
-  const scannerRef = useRef(null);
-  const procesandoRef = useRef(false);
-
   useEffect(() => {
-    if (!camaraActiva || !videoRef.current) return;
-    const scanner = new QrScanner(
-      videoRef.current,
-      (result) => {
-        const val = typeof result === 'string' ? result : result?.data;
-        if (val && !procesandoRef.current) {
-          procesandoRef.current = true;
-          detenerCamara();
-          consultar({ p_token: val, p_codigo_corto: null });
+    cargarPendientes();
+
+    const channel = supabase
+      .channel('caja-canjes-bandeja')
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'canjes' },
+        () => {
+          cargarPendientes();
         }
-      },
-      { preferredCamera: 'environment', highlightScanRegion: true }
-    );
-    scannerRef.current = scanner;
-    scanner.start().catch(() => {
-      setError('No se pudo abrir la cámara. Ingresá el código de 8 letras que muestra el cliente.');
-      setCamaraActiva(false);
-    });
-    return () => {
-      scanner.stop();
-      scanner.destroy();
-      scannerRef.current = null;
-    };
-  }, [camaraActiva]);
+      )
+      .subscribe();
 
-  function detenerCamara() {
-    if (scannerRef.current) scannerRef.current.stop();
-    setCamaraActiva(false);
-  }
+    return () => supabase.removeChannel(channel);
+  }, []);
 
-  async function consultar(params) {
-    setError('');
-    setLoading(true);
-    try {
-      const { data, error: rpcErr } = await supabase.rpc('caja_consultar_canje', params);
-      if (rpcErr) throw rpcErr;
-      if (!data?.ok) {
-        setError('QR de canje inválido, expirado o ya utilizado.');
-        return;
-      }
-      setCanje(data);
-      setCodigo('');
-    } catch (err) {
-      setError(err.message || 'No se pudo consultar el canje.');
-    } finally {
-      setLoading(false);
-      procesandoRef.current = false;
+  async function cargarPendientes() {
+    const { data, error: qErr } = await supabase
+      .from('canjes')
+      .select('id, snapshot_titulo, snapshot_tipo, snapshot_porcentaje_descuento, puntos_usados, codigo_corto, expira_en, created_at, perfiles:cliente_id(nombre, codigo_cliente)')
+      .eq('estado', 'reservado')
+      .gt('expira_en', new Date().toISOString())
+      .order('created_at', { ascending: true });
+
+    if (!qErr && data) {
+      setPendientes(data);
+      if (onPendientesChange) onPendientesChange(data.length);
     }
+    setLoading(false);
   }
 
-  async function confirmarCanje() {
-    if (!canje) return;
+  async function confirmarCanje(canjeId) {
     setError('');
-    setLoading(true);
+    setConfirmandoId(canjeId);
     try {
       const { data, error: rpcErr } = await supabase.rpc('caja_confirmar_canje', {
-        p_canje_id: canje.id,
+        p_canje_id: canjeId,
       });
       if (rpcErr) throw rpcErr;
       if (!data?.ok) {
         const mapa = {
-          canje_expirado: 'La reserva venció. Pedile al cliente que genere un nuevo QR.',
+          canje_expirado: 'La reserva venció. Pedile al cliente que vuelva a tocar Canjear.',
           lotes_vencidos_durante_reserva: 'Parte de los puntos del cliente vencieron durante la reserva.',
-          canje_ya_procesado_o_invalido: 'Este canje ya fue validado o cancelado.',
+          canje_ya_procesado_o_invalido: 'Este canje ya fue aceptado por otra caja o cancelado.',
         };
         setError(mapa[data?.motivo] || 'No se pudo confirmar el canje.');
-        setCanje(null);
+        await cargarPendientes();
         return;
       }
       setExito(data);
-      setCanje(null);
-      setTimeout(() => setExito(null), 3500);
+      await cargarPendientes();
+      setTimeout(() => setExito(null), 3200);
     } catch (err) {
       setError(err.message || 'Error al confirmar canje.');
     } finally {
-      setLoading(false);
+      setConfirmandoId(null);
     }
+  }
+
+  async function buscarPorCodigo(e) {
+    e.preventDefault();
+    if (!codigo.trim()) return;
+    setError('');
+    const { data, error: rpcErr } = await supabase.rpc('caja_consultar_canje', {
+      p_token: null,
+      p_codigo_corto: codigo.trim(),
+    });
+    if (rpcErr || !data?.ok) {
+      setError('No se encontró un canje activo con ese código.');
+      return;
+    }
+    setCodigo('');
+    await cargarPendientes();
   }
 
   return (
@@ -108,106 +99,110 @@ export default function CajaCanjesTab() {
         </div>
       )}
 
-      <div className="card" style={{ maxWidth: 560, margin: '0 auto' }}>
-        <h2 style={{ margin: '0 0 8px', color: 'var(--alcer-blue)', display: 'flex', alignItems: 'center', gap: 8 }}>
-          <Gift size={22} /> Aceptar Canjes
-        </h2>
-        <p style={{ margin: '0 0 14px', color: 'var(--text-muted)', fontSize: '0.92rem' }}>
-          Escaneá el QR de canje del cliente o ingresá su código de 8 letras para validar la entrega.
-        </p>
+      <div className="card" style={{ maxWidth: 720, margin: '0 auto' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+          <div>
+            <h2 style={{ margin: 0, color: 'var(--alcer-blue)', display: 'flex', alignItems: 'center', gap: 8 }}>
+              <Bell size={22} color="var(--alcer-orange)" /> Solicitudes de Canje en vivo
+            </h2>
+            <small style={{ color: 'var(--text-muted)' }}>
+              Cuando un cliente toca <strong>Canjear</strong> en su celular, aparece automáticamente acá.
+            </small>
+          </div>
+          <button type="button" className="btn btn-outline" onClick={cargarPendientes}>
+            <RefreshCw size={16} />
+          </button>
+        </div>
 
         {error && <div className="alert alert-error">{error}</div>}
 
-        {canje ? (
-          <div style={{ border: '2px solid var(--alcer-blue)', borderRadius: 14, padding: 18 }}>
-            <div className="topbar-badge" style={{ display: 'inline-block', marginBottom: 8 }}>
-              QR de canje válido
-            </div>
-            <h3 style={{ margin: '4px 0', color: 'var(--alcer-blue)', fontSize: '1.35rem' }}>
-              {canje.snapshot_titulo}
-            </h3>
-            <div style={{ fontSize: '1rem', marginBottom: 10 }}>
-              Cliente: <strong>{canje.cliente_nombre}</strong> ({canje.cliente_codigo})
-            </div>
-            <div style={{ fontSize: '1.25rem', fontWeight: 900, color: 'var(--alcer-orange)', marginBottom: 12 }}>
-              Descuenta: {formatPuntos(canje.puntos_usados)} pts
-            </div>
-
-            {canje.snapshot_tipo === 'oferta_descuento' && (
-              <div className="alert alert-warn">
-                Recordá aplicar el <strong>{canje.snapshot_porcentaje_descuento}% de descuento</strong> manualmente en Ábaco.
-              </div>
-            )}
-
-            <div style={{ display: 'flex', gap: 10 }}>
-              <button
-                type="button"
-                className="btn btn-primary btn-full btn-lg"
-                disabled={loading}
-                onClick={confirmarCanje}
-              >
-                <CheckCircle2 size={20} />
-                {loading ? 'Confirmando...' : 'Confirmar canje'}
-              </button>
-              <button
-                type="button"
-                className="btn btn-outline"
-                disabled={loading}
-                onClick={() => setCanje(null)}
-              >
-                <XCircle size={18} />
-              </button>
+        {loading ? (
+          <div className="spinner" />
+        ) : pendientes.length === 0 ? (
+          <div style={{ textAlign: 'center', padding: '36px 12px', color: 'var(--text-muted)' }}>
+            <Gift size={48} style={{ opacity: 0.25, marginBottom: 8 }} />
+            <div style={{ fontWeight: 700 }}>No hay solicitudes de canje pendientes</div>
+            <div style={{ fontSize: '0.88rem', marginTop: 4 }}>
+              Apenas un cliente solicite un canje desde su app, vas a verlo acá al instante.
             </div>
           </div>
         ) : (
-          <>
-            {camaraActiva ? (
-              <>
-                <div className="scanner-box">
-                  <video ref={videoRef} playsInline muted />
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            {pendientes.map((item) => {
+              const cliNombre = item.perfiles?.nombre || 'Cliente';
+              const cliCodigo = item.perfiles?.codigo_cliente || '';
+              return (
+                <div
+                  key={item.id}
+                  style={{
+                    border: '2px solid var(--alcer-blue)',
+                    borderRadius: 14,
+                    padding: 16,
+                    background: '#fff',
+                  }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, flexWrap: 'wrap' }}>
+                    <div>
+                      <div style={{ fontWeight: 900, fontSize: '1.15rem', color: 'var(--alcer-blue)', display: 'flex', alignItems: 'center', gap: 6 }}>
+                        {item.snapshot_tipo === 'oferta_descuento' ? (
+                          <Tag size={18} color="var(--alcer-orange)" />
+                        ) : (
+                          <Gift size={18} color="var(--alcer-blue)" />
+                        )}
+                        {item.snapshot_titulo}
+                      </div>
+                      <div style={{ marginTop: 4, fontSize: '0.98rem' }}>
+                        Cliente: <strong>{cliNombre}</strong>{' '}
+                        {cliCodigo && <span style={{ color: 'var(--text-muted)' }}>({cliCodigo})</span>}
+                      </div>
+                      <small style={{ color: 'var(--text-muted)' }}>
+                        Código verificación: <strong>{item.codigo_corto}</strong> · Solicitado {formatFechaHora(item.created_at)}
+                      </small>
+                    </div>
+                    <div style={{ textAlign: 'right' }}>
+                      <div style={{ fontWeight: 900, fontSize: '1.2rem', color: 'var(--alcer-orange)' }}>
+                        -{formatPuntos(item.puntos_usados)} pts
+                      </div>
+                    </div>
+                  </div>
+
+                  {item.snapshot_tipo === 'oferta_descuento' && (
+                    <div className="alert alert-warn" style={{ marginTop: 10, marginBottom: 10 }}>
+                      Recordá aplicar el <strong>{item.snapshot_porcentaje_descuento}% de descuento</strong> manualmente en Ábaco.
+                    </div>
+                  )}
+
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-full btn-lg"
+                    style={{ marginTop: 10 }}
+                    disabled={confirmandoId === item.id}
+                    onClick={() => confirmarCanje(item.id)}
+                  >
+                    <CheckCircle2 size={20} />
+                    {confirmandoId === item.id ? 'Confirmando...' : 'Aceptar canje'}
+                  </button>
                 </div>
-                <button type="button" className="btn btn-outline btn-full" onClick={detenerCamara}>
-                  Cerrar cámara
-                </button>
-              </>
-            ) : (
-              <button
-                type="button"
-                className="btn btn-primary btn-full btn-lg"
-                onClick={() => {
-                  setError('');
-                  setCamaraActiva(true);
-                }}
-              >
-                <Camera size={22} /> Escanear QR de canje
-              </button>
-            )}
-
-            <hr style={{ border: 'none', borderTop: '1px solid var(--border)', margin: '18px 0 14px' }} />
-
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (codigo.trim()) consultar({ p_token: null, p_codigo_corto: codigo.trim() });
-              }}
-            >
-              <div className="field">
-                <label>O ingresá el código de 8 letras del canje</label>
-                <input
-                  type="text"
-                  maxLength={10}
-                  placeholder="Ej: K9M2P4QW"
-                  value={codigo}
-                  onChange={(e) => setCodigo(e.target.value.toUpperCase())}
-                  style={{ textTransform: 'uppercase', letterSpacing: '0.12em', fontWeight: 800 }}
-                />
-              </div>
-              <button type="submit" className="btn btn-blue btn-full" disabled={loading || codigo.trim().length < 6}>
-                <KeyRound size={18} /> {loading ? 'Buscando...' : 'Buscar canje'}
-              </button>
-            </form>
-          </>
+              );
+            })}
+          </div>
         )}
+
+        <hr style={{ border: 'none', borderTop: '1px solid var(--border)', margin: '20px 0 14px' }} />
+
+        <form onSubmit={buscarPorCodigo} style={{ display: 'flex', gap: 8 }}>
+          <input
+            type="text"
+            maxLength={10}
+            placeholder="Buscar por código de verificación (opcional)..."
+            value={codigo}
+            onChange={(e) => setCodigo(e.target.value.toUpperCase())}
+            style={{ flex: 1, padding: '10px 12px', border: '1.5px solid var(--border)', borderRadius: 10, textTransform: 'uppercase' }}
+          />
+          <button type="submit" className="btn btn-blue" disabled={codigo.trim().length < 6}>
+            <KeyRound size={16} /> Buscar
+          </button>
+        </form>
       </div>
     </div>
   );

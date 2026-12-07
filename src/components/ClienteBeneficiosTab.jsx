@@ -185,29 +185,31 @@ export default function ClienteBeneficiosTab({
         </div>
       )}
 
-      {canjeActivo && qrUrl ? (
+      {canjeActivo ? (
         <div className="card qr-panel" style={{ marginBottom: 16 }}>
           <div className="topbar-badge" style={{ display: 'inline-block', marginBottom: 8 }}>
-            Canje reservado
+            Solicitud enviada a caja
           </div>
-          <h2 style={{ margin: '4px 0', color: 'var(--alcer-blue)' }}>{canjeActivo.snapshot_titulo}</h2>
-          <div style={{ color: 'var(--alcer-orange)', fontWeight: 800, marginBottom: 10 }}>
-            {formatPuntos(canjeActivo.puntos_usados)} pts · Mostralo en caja
+          <h2 style={{ margin: '6px 0', color: 'var(--alcer-blue)' }}>{canjeActivo.snapshot_titulo}</h2>
+          <div style={{ color: 'var(--alcer-orange)', fontWeight: 900, fontSize: '1.15rem', marginBottom: 10 }}>
+            {formatPuntos(canjeActivo.puntos_usados)} pts reservados
           </div>
-          <img src={qrUrl} alt="QR de canje" />
+          <p style={{ margin: '0 0 12px', color: 'var(--text-muted)', fontSize: '0.92rem' }}>
+            Avisale al cajero tu nombre (<strong>{perfil?.nombre}</strong>) para que acepte tu canje en pantalla.
+          </p>
           <div>
-            <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginTop: 10 }}>
-              Código de respaldo para el cajero
+            <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+              Código de verificación
             </div>
             <div className="codigo-corto">{canjeActivo.codigo_corto}</div>
           </div>
-          <div style={{ marginTop: 12, fontWeight: 700, color: segundos <= 60 ? 'var(--danger)' : 'var(--text-muted)' }}>
-            Reserva válida por {mm}:{ss}
+          <div style={{ marginTop: 14, fontWeight: 700, color: segundos <= 60 ? 'var(--danger)' : 'var(--text-muted)' }}>
+            Esperando confirmación en caja · Vence en {mm}:{ss}
           </div>
           <button
             type="button"
             className="btn btn-outline"
-            style={{ marginTop: 12 }}
+            style={{ marginTop: 14 }}
             disabled={actionLoading}
             onClick={handleCancelar}
           >
