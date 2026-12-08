@@ -13,19 +13,8 @@ export default function CajaCanjesTab({ onPendientesChange }) {
 
   useEffect(() => {
     cargarPendientes();
-
-    const channel = supabase
-      .channel('caja-canjes-bandeja')
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'canjes' },
-        () => {
-          cargarPendientes();
-        }
-      )
-      .subscribe();
-
-    return () => supabase.removeChannel(channel);
+    const id = setInterval(cargarPendientes, 6000);
+    return () => clearInterval(id);
   }, []);
 
   async function cargarPendientes() {

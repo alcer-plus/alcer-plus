@@ -1,0 +1,8 @@
+{
+  "appId": "com.alcer.plus",
+  "appName": "Alcer+",
+  "webDir": "dist",
+  "server": {
+    "androidScheme": "https"
+  }
+}

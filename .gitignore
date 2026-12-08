@@ -1,9 +1,10 @@
 # Dependencias
 node_modules/
 
-# Build
+# Build y nativo generado en CI
 dist/
 build/
+android/
 
 # Variables de entorno y secretos (NUNCA subir a GitHub)
 .env

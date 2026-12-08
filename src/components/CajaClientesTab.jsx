@@ -32,12 +32,9 @@ export default function CajaClientesTab() {
   async function verCliente(cli) {
     setSeleccionado(cli);
     setLoadingMovs(true);
-    const { data } = await supabase
-      .from('movimientos_puntos')
-      .select('id, tipo, puntos, monto_centavos, created_at')
-      .eq('cliente_id', cli.id)
-      .order('created_at', { ascending: false })
-      .limit(20);
+    const { data } = await supabase.rpc('caja_ver_movimientos_cliente', {
+      p_cliente_id: cli.id,
+    });
     setMovimientos(data || []);
     setLoadingMovs(false);
   }

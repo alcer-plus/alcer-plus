@@ -11,7 +11,10 @@ import {
   User,
   X,
 } from 'lucide-react';
+import { App as CapacitorApp } from '@capacitor/app';
+import { Browser } from '@capacitor/browser';
 import { supabase } from '../lib/supabase';
+import { API_BASE, IS_NATIVE_APP, NATIVE_REDIRECT_URL } from '../lib/api';
 import ClienteBeneficiosTab from '../components/ClienteBeneficiosTab';
 import LegalModal from '../components/LegalModal';
 import IosInstallBanner from '../components/IosInstallBanner';
@@ -96,7 +99,30 @@ export default function ClienteApp() {
       }
     });
 
-    return () => listener.subscription.unsubscribe();
+    // Retorno de Google OAuth en APK Android (Chrome Custom Tabs -> com.alcer.plus://auth-callback)
+    let appUrlHandle = null;
+    if (IS_NATIVE_APP) {
+      CapacitorApp.addListener('appUrlOpen', async ({ url }) => {
+        if (!url || !url.startsWith(NATIVE_REDIRECT_URL)) return;
+        try {
+          await Browser.close().catch(() => {});
+          const parsed = new URL(url);
+          const code = parsed.searchParams.get('code');
+          if (code) {
+            await supabase.auth.exchangeCodeForSession(code);
+          }
+        } catch (err) {
+          console.error('Error al procesar retorno OAuth nativo:', err);
+        }
+      }).then((h) => {
+        appUrlHandle = h;
+      });
+    }
+
+    return () => {
+      listener.subscription.unsubscribe();
+      if (appUrlHandle) appUrlHandle.remove();
+    };
   }, []);
 
   async function cargarTodo(user) {
@@ -144,7 +170,7 @@ export default function ClienteApp() {
 
   async function enviarEmailTutor(tutorEmail, tutorTelefono, nombreMenor) {
     const { data: { session: s } } = await supabase.auth.getSession();
-    const resp = await fetch('/.netlify/functions/enviar-codigo-tutor', {
+    const resp = await fetch(`${API_BASE}/.netlify/functions/enviar-codigo-tutor`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -346,6 +372,20 @@ export default function ClienteApp() {
   }
 
   async function handleGoogleLogin() {
+    if (IS_NATIVE_APP) {
+      const { data, error } = await supabase.auth.signInWithOAuth({
+        provider: 'google',
+        options: {
+          redirectTo: NATIVE_REDIRECT_URL,
+          skipBrowserRedirect: true,
+        },
+      });
+      if (!error && data?.url) {
+        await Browser.open({ url: data.url });
+      }
+      return;
+    }
+
     await supabase.auth.signInWithOAuth({
       provider: 'google',
       options: { redirectTo: window.location.origin },
@@ -407,7 +447,7 @@ export default function ClienteApp() {
       // Disparar mail de bienvenida transaccional en segundo plano (no bloquea el alta)
       const { data: { session: curSess } } = await supabase.auth.getSession();
       if (curSess?.access_token) {
-        fetch('/.netlify/functions/enviar-bienvenida', {
+        fetch(`${API_BASE}/.netlify/functions/enviar-bienvenida`, {
           method: 'POST',
           headers: { Authorization: `Bearer ${curSess.access_token}` },
         }).catch(() => {});

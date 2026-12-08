@@ -185,7 +185,14 @@ export default async (req) => {
         estado: 'pendiente',
       }));
 
-      await sb.from('envios_email').insert(filasCola);
+      // Insertar en lotes de 500 y revertir campaña si falla (sin campañas huérfanas)
+      for (let i = 0; i < filasCola.length; i += 500) {
+        const { error: envErr } = await sb.from('envios_email').insert(filasCola.slice(i, i + 500));
+        if (envErr) {
+          await sb.from('campanas_email').delete().eq('id', campana.id);
+          throw envErr;
+        }
+      }
 
       await sb.from('auditoria').insert({
         actor_id: adminId,

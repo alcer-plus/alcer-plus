@@ -1,17 +1,17 @@
 import crypto from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
-import { enviarBrevo, escapeHtml, getServiceSupabase } from './_email-utils.mjs';
+import { enviarBrevo, escapeHtml, getCorsHeaders, getServiceSupabase, jsonResponse } from './_email-utils.mjs';
 
 function sha256(str) {
   return crypto.createHash('sha256').update(str).digest('hex');
 }
 
 export default async (req) => {
+  if (req.method === 'OPTIONS') {
+    return new Response(null, { status: 204, headers: getCorsHeaders(req) });
+  }
   if (req.method !== 'POST') {
-    return new Response(JSON.stringify({ ok: false, motivo: 'method_not_allowed' }), {
-      status: 405,
-      headers: { 'Content-Type': 'application/json' },
-    });
+    return jsonResponse(req, { ok: false, motivo: 'method_not_allowed' }, 405);
   }
 
   const authHeader = req.headers.get('authorization');
@@ -115,21 +115,13 @@ export default async (req) => {
     });
 
     if (!res.ok) {
-      return new Response(
-        JSON.stringify({ ok: false, motivo: 'error_envio_email', detalle: res.error }),
-        { status: 502, headers: { 'Content-Type': 'application/json' } }
-      );
+      console.error('Brevo tutor error:', res.error);
+      return jsonResponse(req, { ok: false, motivo: 'error_envio_email' }, 502);
     }
 
-    return new Response(
-      JSON.stringify({ ok: true, email_enviado: true, plazo_limite_en: rpcData.plazo_limite_en }),
-      { status: 200, headers: { 'Content-Type': 'application/json' } }
-    );
+    return jsonResponse(req, { ok: true, email_enviado: true, plazo_limite_en: rpcData.plazo_limite_en }, 200);
   } catch (err) {
     console.error('enviar-codigo-tutor error:', err);
-    return new Response(JSON.stringify({ ok: false, motivo: 'error_interno' }), {
-      status: 500,
-      headers: { 'Content-Type': 'application/json' },
-    });
+    return jsonResponse(req, { ok: false, motivo: 'error_interno' }, 500);
   }
 };

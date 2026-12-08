@@ -1,14 +1,17 @@
 import { createClient } from '@supabase/supabase-js';
-import { enviarBrevo, escapeHtml, formatPuntosAr, getServiceSupabase } from './_email-utils.mjs';
+import { enviarBrevo, escapeHtml, formatPuntosAr, getCorsHeaders, getServiceSupabase, jsonResponse } from './_email-utils.mjs';
 
 export default async (req) => {
+  if (req.method === 'OPTIONS') {
+    return new Response(null, { status: 204, headers: getCorsHeaders(req) });
+  }
   if (req.method !== 'POST') {
-    return new Response(JSON.stringify({ ok: false }), { status: 405 });
+    return jsonResponse(req, { ok: false }, 405);
   }
 
   const authHeader = req.headers.get('authorization');
   if (!authHeader?.startsWith('Bearer ')) {
-    return new Response(JSON.stringify({ ok: false, motivo: 'no_autenticado' }), { status: 401 });
+    return jsonResponse(req, { ok: false, motivo: 'no_autenticado' }, 401);
   }
 
   try {
@@ -88,12 +91,9 @@ export default async (req) => {
         .eq('cliente_id', uid);
     }
 
-    return new Response(JSON.stringify({ ok: res.ok }), {
-      status: 200,
-      headers: { 'Content-Type': 'application/json' },
-    });
+    return jsonResponse(req, { ok: res.ok }, 200);
   } catch (err) {
     console.error('enviar-bienvenida error:', err);
-    return new Response(JSON.stringify({ ok: false }), { status: 500 });
+    return jsonResponse(req, { ok: false }, 500);
   }
 };

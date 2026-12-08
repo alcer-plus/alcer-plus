@@ -107,29 +107,18 @@ export default function CajaApp() {
     };
   }, [caja?.id]);
 
-  // Contador en vivo de solicitudes de canje pendientes (notificación en la pestaña Aceptar Canjes)
+  // Contador en vivo de solicitudes de canje pendientes vía RPC controlada (cada 6s)
   useEffect(() => {
     if (!caja?.id) return;
 
     async function actualizarCountCanjes() {
-      const { count } = await supabase
-        .from('canjes')
-        .select('id', { count: 'exact', head: true })
-        .eq('estado', 'reservado')
-        .gt('expira_en', new Date().toISOString());
-      setCanjesPendientesCount(count || 0);
+      const { data } = await supabase.rpc('caja_listar_canjes_pendientes');
+      if (Array.isArray(data)) setCanjesPendientesCount(data.length);
     }
 
     actualizarCountCanjes();
-
-    const chCanjes = supabase
-      .channel(`caja-canjes-badge-${caja.id}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'canjes' }, () => {
-        actualizarCountCanjes();
-      })
-      .subscribe();
-
-    return () => supabase.removeChannel(chCanjes);
+    const id = setInterval(actualizarCountCanjes, 6000);
+    return () => clearInterval(id);
   }, [caja?.id]);
 
   // Cuenta regresiva del QR activo

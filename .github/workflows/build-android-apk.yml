@@ -1,0 +1,62 @@
+name: Compilar APK Android (Alcer+)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'src/**'
+      - 'public/**'
+      - 'index.html'
+      - 'package.json'
+      - 'capacitor.config.json'
+      - 'scripts/configure-android.mjs'
+      - '.github/workflows/build-android-apk.yml'
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Descargar repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Configurar Java 21 (para Gradle/Android)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Instalar dependencias
+        run: npm ci
+
+      - name: Compilar frontend (Vite)
+        env:
+          VITE_SUPABASE_URL: https://wetxbyibmthhwxtqecue.supabase.co
+          VITE_SUPABASE_ANON_KEY: sb_publishable_6uUVxQ4vTACsi4YRuEPBhQ_peGnmGW9
+          VITE_API_BASE_URL: https://alcer-plus.netlify.app
+        run: npm run build
+
+      - name: Generar proyecto Android con Capacitor
+        run: |
+          npx cap add android
+          node scripts/configure-android.mjs
+          npx cap sync android
+
+      - name: Compilar APK instalable
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Publicar Alcer-Plus.apk para descarga
+        uses: actions/upload-artifact@v4
+        with:
+          name: Alcer-Plus-APK
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 30

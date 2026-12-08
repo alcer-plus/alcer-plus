@@ -1,5 +1,31 @@
 import { createClient } from '@supabase/supabase-js';
 
+const ALLOWED_ORIGINS = new Set([
+  'https://alcer-plus.netlify.app',
+  'https://localhost',
+  'capacitor://localhost',
+  'http://localhost',
+  'http://localhost:5173',
+]);
+
+export function getCorsHeaders(req) {
+  const origin = req?.headers?.get('origin') || '';
+  const allowed = ALLOWED_ORIGINS.has(origin) ? origin : 'https://alcer-plus.netlify.app';
+  return {
+    'Access-Control-Allow-Origin': allowed,
+    'Access-Control-Allow-Methods': 'POST, OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+    Vary: 'Origin',
+  };
+}
+
+export function jsonResponse(req, body, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json', ...getCorsHeaders(req) },
+  });
+}
+
 export function getServiceSupabase() {
   const url = process.env.VITE_SUPABASE_URL;
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;

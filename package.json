@@ -12,6 +12,9 @@
     "db:seed": "node scripts/seed-operadores.mjs"
   },
   "dependencies": {
+    "@capacitor/app": "^9.0.2",
+    "@capacitor/browser": "^9.0.2",
+    "@capacitor/core": "^9.1.1",
     "@supabase/supabase-js": "^2.49.1",
     "lucide-react": "^0.475.0",
     "qr-scanner": "^1.4.2",
@@ -21,6 +24,8 @@
     "react-router-dom": "^7.2.0"
   },
   "devDependencies": {
+    "@capacitor/android": "^9.1.1",
+    "@capacitor/cli": "^8.6.3",
     "@vitejs/plugin-react": "^4.3.4",
     "pg": "^8.13.1",
     "vite": "^6.2.0"
