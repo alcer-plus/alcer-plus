@@ -18,6 +18,7 @@ import { API_BASE, IS_NATIVE_APP, NATIVE_REDIRECT_URL } from '../lib/api';
 import ClienteBeneficiosTab from '../components/ClienteBeneficiosTab';
 import LegalModal from '../components/LegalModal';
 import IosInstallBanner from '../components/IosInstallBanner';
+import PromosPortadaCard from '../components/PromosPortadaCard';
 import {
   formatFechaCorta,
   formatFechaHora,
@@ -820,6 +821,7 @@ export default function ClienteApp() {
         </div>
 
         {tab === 'escanear' && (
+          <>
           <div className="card">
             <h2 style={{ margin: '0 0 8px', color: 'var(--alcer-blue)', fontSize: '1.2rem' }}>
               Sumar puntos
@@ -923,6 +925,8 @@ export default function ClienteApp() {
               </>
             )}
           </div>
+          {!qrPreview && !camaraActiva && <PromosPortadaCard />}
+          </>
         )}
 
         {tab === 'movimientos' && (

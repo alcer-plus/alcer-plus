@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Edit3, Gift, ImagePlus, Plus, Tag, ToggleLeft, ToggleRight, Trash2 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { formatPuntos } from '../lib/format';
+import AdminPromosPortadaSection from './AdminPromosPortadaSection';
 
 const FORM_INICIAL = {
   id: null,
@@ -387,6 +388,8 @@ export default function AdminBeneficiosTab() {
           ))
         )}
       </div>
+
+      <AdminPromosPortadaSection />
     </div>
   );
 }
