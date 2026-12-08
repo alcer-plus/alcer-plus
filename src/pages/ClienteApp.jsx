@@ -99,21 +99,34 @@ export default function ClienteApp() {
       }
     });
 
-    // Retorno de Google OAuth en APK Android (Chrome Custom Tabs -> com.alcer.plus://auth-callback)
+    // Retorno de Google OAuth en APK Android (en caliente via appUrlOpen y en frío via getLaunchUrl)
     let appUrlHandle = null;
-    if (IS_NATIVE_APP) {
-      CapacitorApp.addListener('appUrlOpen', async ({ url }) => {
-        if (!url || !url.startsWith(NATIVE_REDIRECT_URL)) return;
-        try {
-          await Browser.close().catch(() => {});
-          const parsed = new URL(url);
-          const code = parsed.searchParams.get('code');
-          if (code) {
-            await supabase.auth.exchangeCodeForSession(code);
+    async function procesarDeepLinkOAuth(url) {
+      if (!url || !url.startsWith(NATIVE_REDIRECT_URL)) return;
+      try {
+        await Browser.close().catch(() => {});
+        const parsed = new URL(url);
+        const code = parsed.searchParams.get('code');
+        if (code) {
+          const { error } = await supabase.auth.exchangeCodeForSession(code);
+          if (error) {
+            console.error('exchangeCodeForSession error:', error.message);
           }
-        } catch (err) {
-          console.error('Error al procesar retorno OAuth nativo:', err);
         }
+      } catch (err) {
+        console.error('Error al procesar retorno OAuth nativo:', err);
+      }
+    }
+
+    if (IS_NATIVE_APP) {
+      CapacitorApp.getLaunchUrl()
+        .then((launch) => {
+          if (launch?.url) procesarDeepLinkOAuth(launch.url);
+        })
+        .catch(() => {});
+
+      CapacitorApp.addListener('appUrlOpen', ({ url }) => {
+        procesarDeepLinkOAuth(url);
       }).then((h) => {
         appUrlHandle = h;
       });
@@ -421,6 +434,7 @@ export default function ClienteApp() {
       if (!data?.ok) {
         const mensajes = {
           menor_13: 'El programa Alcer+ no está disponible para menores de 13 años.',
+          cuenta_no_activa: 'Esta cuenta no está habilitada para operar en Alcer+.',
           requiere_18_mas: 'Por el momento el programa está habilitado únicamente para mayores de 18 años.',
           faltan_aceptaciones_legales: 'Debés aceptar los Términos y Condiciones y la Política de Privacidad.',
           campos_obligatorios_faltantes: 'Completá tu nombre y localidad.',

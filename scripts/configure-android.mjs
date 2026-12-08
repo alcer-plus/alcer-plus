@@ -13,13 +13,14 @@ if (!fs.existsSync(manifestPath)) {
 
 let manifest = fs.readFileSync(manifestPath, 'utf8');
 
-// 1) Permiso de cámara para el escáner QR
+// 1) Permiso de cámara para el escáner QR y desactivar allowBackup (protege tokens de sesión)
 if (!manifest.includes('android.permission.CAMERA')) {
   manifest = manifest.replace(
     '<uses-permission android:name="android.permission.INTERNET" />',
     '<uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.CAMERA" />'
   );
 }
+manifest = manifest.replace(/android:allowBackup="true"/g, 'android:allowBackup="false"');
 
 // 2) Deep link OAuth com.alcer.plus://auth-callback dentro de MainActivity
 if (!manifest.includes('android:scheme="com.alcer.plus"')) {

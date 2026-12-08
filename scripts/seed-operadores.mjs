@@ -21,18 +21,20 @@ loadEnvLocal();
 
 const resetPasswords = process.argv.includes('--reset-passwords');
 const adminPass = process.env.ADMIN_PASSWORD;
-const cajaPass = process.env.CAJA_PASSWORD;
+const caja1Pass = process.env.CAJA1_PASSWORD || process.env.CAJA_PASSWORD;
+const caja2Pass = process.env.CAJA2_PASSWORD || process.env.CAJA_PASSWORD;
+const caja3Pass = process.env.CAJA3_PASSWORD || process.env.CAJA_PASSWORD;
 
-if (!adminPass || !cajaPass) {
-  console.error('Definí ADMIN_PASSWORD y CAJA_PASSWORD en .env.local o en variables de entorno antes de ejecutar este script.');
+if (!adminPass || !caja1Pass || !caja2Pass || !caja3Pass) {
+  console.error('Definí ADMIN_PASSWORD, CAJA1_PASSWORD, CAJA2_PASSWORD y CAJA3_PASSWORD en .env.local o variables de entorno.');
   process.exit(1);
 }
 
 const OPERADORES = [
   { usuario: 'admin', email: 'admin@alcer.local', nombre: 'Administrador Alcer+', rol: 'admin', pass: adminPass },
-  { usuario: 'caja1', email: 'caja1@alcer.local', nombre: 'Caja 1', rol: 'caja', pass: cajaPass },
-  { usuario: 'caja2', email: 'caja2@alcer.local', nombre: 'Caja 2', rol: 'caja', pass: cajaPass },
-  { usuario: 'caja3', email: 'caja3@alcer.local', nombre: 'Caja 3', rol: 'caja', pass: cajaPass },
+  { usuario: 'caja1', email: 'caja1@alcer.local', nombre: 'Caja 1', rol: 'caja', pass: caja1Pass },
+  { usuario: 'caja2', email: 'caja2@alcer.local', nombre: 'Caja 2', rol: 'caja', pass: caja2Pass },
+  { usuario: 'caja3', email: 'caja3@alcer.local', nombre: 'Caja 3', rol: 'caja', pass: caja3Pass },
 ];
 
 const client = new pg.Client({

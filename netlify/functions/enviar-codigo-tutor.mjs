@@ -16,10 +16,7 @@ export default async (req) => {
 
   const authHeader = req.headers.get('authorization');
   if (!authHeader || !authHeader.startsWith('Bearer ')) {
-    return new Response(JSON.stringify({ ok: false, motivo: 'no_autenticado' }), {
-      status: 401,
-      headers: { 'Content-Type': 'application/json' },
-    });
+    return jsonResponse(req, { ok: false, motivo: 'no_autenticado' }, 401);
   }
 
   const siteUrl = process.env.URL || 'https://alcer-plus.netlify.app';
@@ -30,10 +27,7 @@ export default async (req) => {
     const anonSb = createClient(process.env.VITE_SUPABASE_URL, process.env.VITE_SUPABASE_ANON_KEY);
     const { data: userData, error: uErr } = await anonSb.auth.getUser(token);
     if (uErr || !userData?.user) {
-      return new Response(JSON.stringify({ ok: false, motivo: 'token_invalido' }), {
-        status: 401,
-        headers: { 'Content-Type': 'application/json' },
-      });
+      return jsonResponse(req, { ok: false, motivo: 'token_invalido' }, 401);
     }
 
     const body = await req.json();
@@ -41,10 +35,7 @@ export default async (req) => {
     const tutorTelefono = (body.tutor_telefono || '').trim();
 
     if (!tutorEmail || !tutorEmail.includes('@')) {
-      return new Response(JSON.stringify({ ok: false, motivo: 'email_tutor_invalido' }), {
-        status: 400,
-        headers: { 'Content-Type': 'application/json' },
-      });
+      return jsonResponse(req, { ok: false, motivo: 'email_tutor_invalido' }, 400);
     }
 
     const codigo = String(crypto.randomInt(100000, 1000000));
@@ -62,17 +53,11 @@ export default async (req) => {
     });
 
     if (rpcErr || !rpcData?.ok) {
-      return new Response(
-        JSON.stringify({ ok: false, motivo: rpcData?.motivo || rpcErr?.message || 'error_rpc' }),
-        { status: 400, headers: { 'Content-Type': 'application/json' } }
-      );
+      return jsonResponse(req, { ok: false, motivo: rpcData?.motivo || rpcErr?.message || 'error_rpc' }, 400);
     }
 
     if (rpcData.ya_aprobada) {
-      return new Response(JSON.stringify({ ok: true, ya_aprobada: true }), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-      });
+      return jsonResponse(req, { ok: true, ya_aprobada: true }, 200);
     }
 
     // Nombre real leído desde la base de datos y escapado (evita inyección HTML)
