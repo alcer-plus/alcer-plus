@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Megaphone, X } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 
@@ -6,6 +6,7 @@ export default function PromosPortadaCard() {
   const [promos, setPromos] = useState([]);
   const [indice, setIndice] = useState(0);
   const [cerrada, setCerrada] = useState(false);
+  const touchStartX = useRef(null);
 
   useEffect(() => {
     supabase
@@ -18,21 +19,46 @@ export default function PromosPortadaCard() {
       });
   }, []);
 
-  // Rotación automática suave si hay más de una promoción activa
+  // Carrusel automático (se reinicia cada vez que cambia el índice por swipe)
   useEffect(() => {
     if (promos.length <= 1 || cerrada) return;
-    const id = setInterval(() => {
+    const id = setTimeout(() => {
       setIndice((prev) => (prev + 1) % promos.length);
     }, 6000);
-    return () => clearInterval(id);
-  }, [promos.length, cerrada]);
+    return () => clearTimeout(id);
+  }, [promos.length, cerrada, indice]);
 
   if (cerrada || promos.length === 0) return null;
 
   const actual = promos[indice % promos.length];
 
+  function handleTouchStart(e) {
+    if (promos.length <= 1) return;
+    touchStartX.current = e.touches[0].clientX;
+  }
+
+  function handleTouchEnd(e) {
+    if (promos.length <= 1 || touchStartX.current === null) return;
+    const deltaX = e.changedTouches[0].clientX - touchStartX.current;
+    touchStartX.current = null;
+    if (Math.abs(deltaX) < 35) return;
+    if (deltaX < 0) {
+      // Deslizamiento hacia la izquierda -> siguiente
+      setIndice((prev) => (prev + 1) % promos.length);
+    } else {
+      // Deslizamiento hacia la derecha -> anterior
+      setIndice((prev) => (prev - 1 + promos.length) % promos.length);
+    }
+  }
+
   return (
-    <div key={actual.id} className="promo-float-card">
+    <div
+      key={actual.id}
+      className="promo-float-card"
+      onTouchStart={handleTouchStart}
+      onTouchEnd={handleTouchEnd}
+      style={{ touchAction: 'pan-y', userSelect: 'none' }}
+    >
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <span
@@ -82,14 +108,11 @@ export default function PromosPortadaCard() {
       </p>
 
       {promos.length > 1 && (
-        <div className="promo-dots">
+        <div className="promo-dots" aria-hidden="true">
           {promos.map((p, i) => (
-            <button
+            <span
               key={p.id}
-              type="button"
               className={`promo-dot ${i === indice % promos.length ? 'active' : ''}`}
-              onClick={() => setIndice(i)}
-              aria-label={`Ver promoción ${i + 1}`}
             />
           ))}
         </div>
