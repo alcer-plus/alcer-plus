@@ -822,29 +822,29 @@ export default function ClienteApp() {
 
         {tab === 'escanear' && (
           <>
-          <div className="card">
-            <h2 style={{ margin: '0 0 8px', color: 'var(--alcer-blue)', fontSize: '1.2rem' }}>
-              Sumar puntos
-            </h2>
-            <p style={{ margin: '0 0 14px', color: 'var(--text-muted)', fontSize: '0.9rem' }}>
-              Escaneá el código QR que te muestra el cajero al finalizar tu compra.
-            </p>
+          <div className="card" style={{ padding: '14px 16px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 10 }}>
+              <h2 style={{ margin: 0, color: 'var(--alcer-blue)', fontSize: '1.1rem' }}>
+                Sumar puntos
+              </h2>
+              <small style={{ color: 'var(--text-muted)' }}>Escaneá el QR de caja</small>
+            </div>
 
             {scanMsg.text && (
-              <div className={`alert ${scanMsg.type === 'error' ? 'alert-error' : 'alert-success'}`}>
+              <div className={`alert ${scanMsg.type === 'error' ? 'alert-error' : 'alert-success'}`} style={{ padding: '9px 12px', marginBottom: 10 }}>
                 {scanMsg.text}
               </div>
             )}
 
             {qrPreview ? (
-              <div style={{ border: '2px solid var(--alcer-blue)', borderRadius: 16, padding: 18, textAlign: 'center' }}>
-                <div className="topbar-badge" style={{ display: 'inline-block', marginBottom: 8 }}>
+              <div style={{ border: '2px solid var(--alcer-blue)', borderRadius: 16, padding: 16, textAlign: 'center' }}>
+                <div className="topbar-badge" style={{ display: 'inline-block', marginBottom: 6 }}>
                   Resumen de compra · {qrPreview.caja_nombre}
                 </div>
-                <p style={{ margin: '6px 0 4px', color: 'var(--text-muted)', fontSize: '0.95rem' }}>
+                <p style={{ margin: '4px 0', color: 'var(--text-muted)', fontSize: '0.95rem' }}>
                   Compra por <strong style={{ color: 'var(--text)', fontSize: '1.15rem' }}>{formatPesosDesdeCentavos(qrPreview.monto_centavos)}</strong>
                 </p>
-                <div style={{ fontSize: '1.85rem', fontWeight: 900, color: 'var(--alcer-orange)', margin: '8px 0 16px' }}>
+                <div style={{ fontSize: '1.8rem', fontWeight: 900, color: 'var(--alcer-orange)', margin: '6px 0 14px' }}>
                   +{formatPuntos(qrPreview.puntos_calculados)} puntos
                 </div>
                 <button
@@ -859,7 +859,7 @@ export default function ClienteApp() {
                 <button
                   type="button"
                   className="btn btn-outline btn-full"
-                  style={{ marginTop: 10 }}
+                  style={{ marginTop: 8 }}
                   disabled={scanLoading}
                   onClick={() => setQrPreview(null)}
                 >
@@ -880,19 +880,20 @@ export default function ClienteApp() {
                 ) : (
                   <button
                     type="button"
-                    className="btn btn-primary btn-full btn-lg"
+                    className="btn btn-primary btn-full"
+                    style={{ padding: '13px 18px', fontSize: '1.05rem', borderRadius: 12 }}
                     onClick={() => {
                       setScanMsg({ type: '', text: '' });
                       setCamaraActiva(true);
                     }}
                     disabled={scanLoading}
                   >
-                    <Camera size={22} />
+                    <Camera size={20} />
                     Escanear código QR
                   </button>
                 )}
 
-                <hr style={{ border: 'none', borderTop: '1px solid var(--border)', margin: '20px 0 16px' }} />
+                <hr style={{ border: 'none', borderTop: '1px solid var(--border)', margin: '12px 0 10px' }} />
 
                 <form
                   onSubmit={(e) => {
@@ -902,25 +903,37 @@ export default function ClienteApp() {
                     }
                   }}
                 >
-                  <div className="field" style={{ marginBottom: 10 }}>
-                    <label>¿Problemas con la cámara? Ingresá el código de 8 letras</label>
+                  <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-muted)', marginBottom: 6 }}>
+                    ¿Sin cámara? Ingresá el código de 8 letras
+                  </label>
+                  <div style={{ display: 'flex', gap: 8 }}>
                     <input
                       type="text"
                       maxLength={10}
-                      placeholder="Ej: AB3K9P2M"
+                      placeholder="AB3K9P2M"
                       value={codigoManual}
                       onChange={(e) => setCodigoManual(e.target.value.toUpperCase())}
-                      style={{ textTransform: 'uppercase', letterSpacing: '0.1em', fontWeight: 700 }}
+                      style={{
+                        flex: 1,
+                        minWidth: 0,
+                        padding: '10px 12px',
+                        border: '1.5px solid var(--border)',
+                        borderRadius: 10,
+                        textTransform: 'uppercase',
+                        letterSpacing: '0.1em',
+                        fontWeight: 700,
+                      }}
                     />
+                    <button
+                      type="submit"
+                      className="btn btn-blue"
+                      style={{ padding: '10px 14px', whiteSpace: 'nowrap' }}
+                      disabled={scanLoading || codigoManual.trim().length < 6}
+                    >
+                      <KeyRound size={16} />
+                      {scanLoading ? '...' : 'Sumar'}
+                    </button>
                   </div>
-                  <button
-                    type="submit"
-                    className="btn btn-blue btn-full"
-                    disabled={scanLoading || codigoManual.trim().length < 6}
-                  >
-                    <KeyRound size={18} />
-                    {scanLoading ? 'Consultando...' : 'Continuar con código'}
-                  </button>
                 </form>
               </>
             )}
