@@ -102,17 +102,21 @@ export default function ClienteApp() {
 
     // Retorno de Google OAuth en APK Android (en caliente via appUrlOpen y en frío via getLaunchUrl)
     let appUrlHandle = null;
+    const codigosProcesados = new Set();
+
     async function procesarDeepLinkOAuth(url) {
-      if (!url || !url.startsWith(NATIVE_REDIRECT_URL)) return;
+      if (!url) return;
       try {
-        await Browser.close().catch(() => {});
         const parsed = new URL(url);
+        if (parsed.protocol !== 'com.alcer.plus:' || parsed.host !== 'auth-callback') return;
         const code = parsed.searchParams.get('code');
-        if (code) {
-          const { error } = await supabase.auth.exchangeCodeForSession(code);
-          if (error) {
-            console.error('exchangeCodeForSession error:', error.message);
-          }
+        if (!code || codigosProcesados.has(code)) return;
+        codigosProcesados.add(code);
+
+        await Browser.close().catch(() => {});
+        const { error } = await supabase.auth.exchangeCodeForSession(code);
+        if (error) {
+          console.error('exchangeCodeForSession error:', error.message);
         }
       } catch (err) {
         console.error('Error al procesar retorno OAuth nativo:', err);

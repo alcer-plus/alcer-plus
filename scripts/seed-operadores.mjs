@@ -21,9 +21,9 @@ loadEnvLocal();
 
 const resetPasswords = process.argv.includes('--reset-passwords');
 const adminPass = process.env.ADMIN_PASSWORD;
-const caja1Pass = process.env.CAJA1_PASSWORD || process.env.CAJA_PASSWORD;
-const caja2Pass = process.env.CAJA2_PASSWORD || process.env.CAJA_PASSWORD;
-const caja3Pass = process.env.CAJA3_PASSWORD || process.env.CAJA_PASSWORD;
+const caja1Pass = process.env.CAJA1_PASSWORD;
+const caja2Pass = process.env.CAJA2_PASSWORD;
+const caja3Pass = process.env.CAJA3_PASSWORD;
 
 if (!adminPass || !caja1Pass || !caja2Pass || !caja3Pass) {
   console.error('Definí ADMIN_PASSWORD, CAJA1_PASSWORD, CAJA2_PASSWORD y CAJA3_PASSWORD en .env.local o variables de entorno.');

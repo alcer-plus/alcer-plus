@@ -84,13 +84,13 @@ export default async (req) => {
             </a>
           </p>
           <p style="font-size:12px;color:#5B6472;">
-            Podés aprobar tocando el botón o pasándole el código de 6 dígitos al menor para que lo ingrese en la app. Si no reconocés esta solicitud, simplemente ignorá este correo.
+            Podés aprobar tocando el botón o pasándole el código de 6 dígitos al menor para que lo ingrese en la app. Este código tiene una vigencia de 24 horas (si venció, el menor puede solicitar uno nuevo desde la app). Si no reconocés esta solicitud, simplemente ignorá este correo.
           </p>
         </div>
       </div>
     `;
 
-    const text = `Hola,\n\n${nombreReal} se registró en Alcer+ de Supermercado Alcer e indicó tu correo como adulto responsable.\n\nCódigo de autorización (6 dígitos): ${codigo}\nO autorizá en 1 clic: ${linkAprobacion}\n\nSupermercado Alcer · Av. Garré 626, Carlos Tejedor.`;
+    const text = `Hola,\n\n${nombreReal} se registró en Alcer+ de Supermercado Alcer e indicó tu correo como adulto responsable.\n\nCódigo de autorización (6 dígitos, válido por 24 hs): ${codigo}\nO autorizá en 1 clic: ${linkAprobacion}\nSi el código venció, el menor puede solicitar uno nuevo desde la app.\n\nSupermercado Alcer · Av. Garré 626, Carlos Tejedor.`;
 
     const res = await enviarBrevo({
       toEmail: tutorEmail,
