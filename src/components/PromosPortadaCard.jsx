@@ -59,15 +59,15 @@ export default function PromosPortadaCard() {
       onTouchEnd={handleTouchEnd}
       style={{ touchAction: 'pan-y', userSelect: 'none' }}
     >
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <span
             style={{
               background: 'var(--alcer-orange)',
               color: '#fff',
-              fontSize: '0.7rem',
+              fontSize: '0.68rem',
               fontWeight: 800,
-              padding: '3px 8px',
+              padding: '2px 7px',
               borderRadius: 999,
               textTransform: 'uppercase',
               letterSpacing: '0.04em',
@@ -76,7 +76,7 @@ export default function PromosPortadaCard() {
               gap: 4,
             }}
           >
-            <Megaphone size={12} /> {actual.etiqueta || 'Novedad'}
+            <Megaphone size={11} /> {actual.etiqueta || 'Novedad'}
           </span>
         </div>
         <button
@@ -87,8 +87,8 @@ export default function PromosPortadaCard() {
             background: 'rgba(0, 56, 147, 0.08)',
             border: 'none',
             borderRadius: 999,
-            width: 26,
-            height: 26,
+            width: 24,
+            height: 24,
             display: 'inline-flex',
             alignItems: 'center',
             justifyContent: 'center',
@@ -96,14 +96,14 @@ export default function PromosPortadaCard() {
             flexShrink: 0,
           }}
         >
-          <X size={15} />
+          <X size={14} />
         </button>
       </div>
 
-      <div style={{ fontWeight: 800, color: 'var(--alcer-blue)', fontSize: '1.02rem', marginTop: 8 }}>
+      <div style={{ fontWeight: 800, color: 'var(--alcer-blue)', fontSize: '0.96rem', marginTop: 5, lineHeight: 1.25 }}>
         {actual.titulo}
       </div>
-      <p style={{ margin: '4px 0 0', color: 'var(--text)', fontSize: '0.9rem', lineHeight: 1.45 }}>
+      <p style={{ margin: '3px 0 0', color: 'var(--text)', fontSize: '0.84rem', lineHeight: 1.35 }}>
         {actual.mensaje}
       </p>
 

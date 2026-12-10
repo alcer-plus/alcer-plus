@@ -779,7 +779,7 @@ export default function ClienteApp() {
 
   // 4) App principal del cliente
   return (
-    <div>
+    <div className={tab === 'movimientos' ? 'cliente-shell-locked' : undefined}>
       {exitoOverlay && (
         <div className="feedback-overlay" onClick={() => setExitoOverlay(null)}>
           <CheckCircle2 size={76} />
@@ -800,10 +800,10 @@ export default function ClienteApp() {
         </button>
       </header>
 
-      <main className="container-mobile">
+      <main className={tab === 'movimientos' ? 'container-mobile container-mobile-locked' : 'container-mobile'}>
         <IosInstallBanner />
         {tutorEstado?.requiere_tutor && tutorEstado?.estado === 'pendiente' && !tutorEstado?.bloqueado_por_plazo && (
-          <div className="alert alert-warn" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <div className="alert alert-warn" style={{ display: 'flex', flexDirection: 'column', gap: 8, flexShrink: 0 }}>
             <div>
               <strong>Validación de tutor pendiente:</strong> te quedan{' '}
               <strong>{tutorEstado.horas_restantes ?? 0} hs</strong> para ingresar el código enviado a{' '}
@@ -829,32 +829,34 @@ export default function ClienteApp() {
         {tab === 'movimientos' && (
           <>
             <PromosPortadaCard />
-            <div className="card" style={{ marginTop: 14 }}>
-              <h2 style={{ margin: '0 0 12px', color: 'var(--alcer-blue)', fontSize: '1.15rem' }}>
+            <div className="card movimientos-card">
+              <h2 style={{ margin: '0 0 8px', color: 'var(--alcer-blue)', fontSize: '1.1rem', flexShrink: 0 }}>
                 Mis movimientos
               </h2>
-              {movimientos.length === 0 ? (
-                <p style={{ color: 'var(--text-muted)', margin: 0 }}>
-                  Todavía no tenés movimientos. Tocá el botón naranja <strong>QR</strong> abajo para sumar tu primera compra.
-                </p>
-              ) : (
-                movimientos.map((m) => (
-                  <div key={m.id} className="mov-item">
-                    <div>
-                      <div style={{ fontWeight: 700 }}>
-                        {TIPO_MOVIMIENTO_LABEL[m.tipo] || m.tipo}
+              <div className="movimientos-scroll">
+                {movimientos.length === 0 ? (
+                  <p style={{ color: 'var(--text-muted)', margin: 0 }}>
+                    Todavía no tenés movimientos. Tocá el botón naranja <strong>Escanear</strong> abajo para sumar tu primera compra.
+                  </p>
+                ) : (
+                  movimientos.map((m) => (
+                    <div key={m.id} className="mov-item">
+                      <div>
+                        <div style={{ fontWeight: 700, fontSize: '0.95rem' }}>
+                          {TIPO_MOVIMIENTO_LABEL[m.tipo] || m.tipo}
+                        </div>
+                        <small style={{ color: 'var(--text-muted)' }}>
+                          {formatFechaHora(m.created_at)}
+                          {m.monto_centavos ? ` · ${formatPesosDesdeCentavos(m.monto_centavos)}` : ''}
+                        </small>
                       </div>
-                      <small style={{ color: 'var(--text-muted)' }}>
-                        {formatFechaHora(m.created_at)}
-                        {m.monto_centavos ? ` · ${formatPesosDesdeCentavos(m.monto_centavos)}` : ''}
-                      </small>
+                      <div className={m.puntos >= 0 ? 'mov-pts-pos' : 'mov-pts-neg'}>
+                        {m.puntos > 0 ? `+${formatPuntos(m.puntos)}` : formatPuntos(m.puntos)} pts
+                      </div>
                     </div>
-                    <div className={m.puntos >= 0 ? 'mov-pts-pos' : 'mov-pts-neg'}>
-                      {m.puntos > 0 ? `+${formatPuntos(m.puntos)}` : formatPuntos(m.puntos)} pts
-                    </div>
-                  </div>
-                ))
-              )}
+                  ))
+                )}
+              </div>
             </div>
           </>
         )}

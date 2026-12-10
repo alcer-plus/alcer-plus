@@ -306,18 +306,40 @@ button {
   padding: 16px 14px 116px;
 }
 
+.cliente-shell-locked {
+  height: 100dvh;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.cliente-shell-locked .topbar {
+  flex-shrink: 0;
+}
+
+.container-mobile-locked {
+  width: 100%;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 12px 14px 0;
+  overflow: hidden;
+}
+
 /* Saldo hero (cliente) */
 .saldo-card {
   background: linear-gradient(135deg, var(--alcer-blue) 0%, var(--alcer-blue-mid) 100%);
   color: #fff;
   border-radius: 20px;
-  padding: 22px 20px;
+  padding: 16px 18px;
   box-shadow: 0 10px 28px rgba(0, 56, 147, 0.25);
-  margin-bottom: 16px;
+  margin-bottom: 10px;
+  flex-shrink: 0;
 }
 
 .saldo-label {
-  font-size: 0.85rem;
+  font-size: 0.82rem;
   opacity: 0.88;
   text-transform: uppercase;
   letter-spacing: 0.05em;
@@ -325,15 +347,35 @@ button {
 }
 
 .saldo-valor {
-  font-size: 2.5rem;
+  font-size: 2.25rem;
   font-weight: 900;
   line-height: 1.1;
-  margin: 6px 0 4px;
+  margin: 4px 0 2px;
 }
 
 .saldo-sub {
-  font-size: 0.88rem;
+  font-size: 0.84rem;
   opacity: 0.9;
+}
+
+/* Tarjeta de movimientos fija al viewport con scroll interno */
+.movimientos-card {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 14px 16px 0;
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+  border-bottom: none;
+}
+
+.movimientos-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding-bottom: calc(96px + env(safe-area-inset-bottom));
 }
 
 /* Bottom nav flotante estilo cápsula (cliente) */
@@ -342,8 +384,8 @@ button {
   bottom: calc(14px + env(safe-area-inset-bottom));
   left: 50%;
   transform: translateX(-50%);
-  width: calc(100% - 28px);
-  max-width: 380px;
+  width: calc(100% - 24px);
+  max-width: 410px;
   background: rgba(255, 255, 255, 0.94);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
@@ -353,8 +395,8 @@ button {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 4px;
-  padding: 6px;
+  gap: 14px;
+  padding: 6px 10px;
   z-index: 30;
 }
 
@@ -369,9 +411,9 @@ button {
   align-items: center;
   justify-content: center;
   gap: 3px;
-  font-size: 0.75rem;
+  font-size: 0.74rem;
   font-weight: 700;
-  padding: 8px 6px;
+  padding: 8px 8px;
   transition: background 0.18s ease, color 0.18s ease, transform 0.1s ease;
 }
 
@@ -385,11 +427,12 @@ button {
 }
 
 .bottom-nav-qr {
+  flex-shrink: 0;
   background: var(--alcer-orange);
   color: #fff;
   border: none;
   border-radius: 999px;
-  padding: 10px 18px;
+  padding: 10px 20px;
   display: inline-flex;
   flex-direction: column;
   align-items: center;
@@ -408,15 +451,16 @@ button {
 
 /* Tarjeta flotante animada de promociones / avisos en portada */
 .promo-float-card {
-  margin-top: 14px;
+  margin-bottom: 10px;
   background: linear-gradient(135deg, #ffffff 0%, #f0f4ff 100%);
   border: 1.5px solid rgba(0, 56, 147, 0.16);
   border-left: 5px solid var(--alcer-orange);
   border-radius: 16px;
-  padding: 14px 16px;
+  padding: 10px 14px;
   box-shadow: 0 8px 24px rgba(0, 56, 147, 0.1);
   animation: promoSlideUp 0.35s ease-out;
   position: relative;
+  flex-shrink: 0;
 }
 
 @keyframes promoSlideUp {
@@ -434,7 +478,7 @@ button {
   display: flex;
   justify-content: center;
   gap: 6px;
-  margin-top: 10px;
+  margin-top: 7px;
 }
 
 .promo-dot {
@@ -562,7 +606,7 @@ button {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 13px 0;
+  padding: 11px 0;
   border-bottom: 1px solid var(--border);
 }
 
