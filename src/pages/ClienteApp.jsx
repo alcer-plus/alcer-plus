@@ -7,7 +7,7 @@ import {
   History,
   KeyRound,
   LogOut,
-  ScanLine,
+  QrCode,
   User,
   X,
 } from 'lucide-react';
@@ -37,8 +37,9 @@ export default function ClienteApp() {
   const [configActiva, setConfigActiva] = useState(null);
   const [checking, setChecking] = useState(true);
 
-  const [tab, setTab] = useState('escanear');
+  const [tab, setTab] = useState('movimientos');
   const [showPerfil, setShowPerfil] = useState(false);
+  const [showScanModal, setShowScanModal] = useState(false);
   const [showTutorModal, setShowTutorModal] = useState(false);
   const [legalModalTipo, setLegalModalTipo] = useState(null);
 
@@ -375,6 +376,7 @@ export default function ClienteApp() {
       if (navigator.vibrate) navigator.vibrate([80, 40, 80]);
       setCodigoManual('');
       setQrPreview(null);
+      setShowScanModal(false);
       setExitoOverlay({
         puntos: data.puntos_acreditados,
         saldo: data.saldo_disponible,
@@ -824,156 +826,37 @@ export default function ClienteApp() {
           )}
         </div>
 
-        {tab === 'escanear' && (
-          <>
-          <div className="card" style={{ padding: '14px 16px' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 10 }}>
-              <h2 style={{ margin: 0, color: 'var(--alcer-blue)', fontSize: '1.1rem' }}>
-                Sumar puntos
-              </h2>
-              <small style={{ color: 'var(--text-muted)' }}>Escaneá el QR de caja</small>
-            </div>
-
-            {scanMsg.text && (
-              <div className={`alert ${scanMsg.type === 'error' ? 'alert-error' : 'alert-success'}`} style={{ padding: '9px 12px', marginBottom: 10 }}>
-                {scanMsg.text}
-              </div>
-            )}
-
-            {qrPreview ? (
-              <div style={{ border: '2px solid var(--alcer-blue)', borderRadius: 16, padding: 16, textAlign: 'center' }}>
-                <div className="topbar-badge" style={{ display: 'inline-block', marginBottom: 6 }}>
-                  Resumen de compra · {qrPreview.caja_nombre}
-                </div>
-                <p style={{ margin: '4px 0', color: 'var(--text-muted)', fontSize: '0.95rem' }}>
-                  Compra por <strong style={{ color: 'var(--text)', fontSize: '1.15rem' }}>{formatPesosDesdeCentavos(qrPreview.monto_centavos)}</strong>
-                </p>
-                <div style={{ fontSize: '1.8rem', fontWeight: 900, color: 'var(--alcer-orange)', margin: '6px 0 14px' }}>
-                  +{formatPuntos(qrPreview.puntos_calculados)} puntos
-                </div>
-                <button
-                  type="button"
-                  className="btn btn-primary btn-full btn-lg"
-                  disabled={scanLoading}
-                  onClick={() => acreditar(qrPreview.params)}
-                >
-                  <CheckCircle2 size={20} />
-                  {scanLoading ? 'Acreditando...' : 'Confirmar y sumar puntos'}
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-outline btn-full"
-                  style={{ marginTop: 8 }}
-                  disabled={scanLoading}
-                  onClick={() => setQrPreview(null)}
-                >
-                  Cancelar
-                </button>
-              </div>
-            ) : (
-              <>
-                {camaraActiva ? (
-                  <>
-                    <div className="scanner-box">
-                      <video ref={videoRef} playsInline muted />
-                    </div>
-                    <button type="button" className="btn btn-outline btn-full" onClick={detenerCamara}>
-                      Cerrar cámara
-                    </button>
-                  </>
-                ) : (
-                  <button
-                    type="button"
-                    className="btn btn-primary btn-full"
-                    style={{ padding: '13px 18px', fontSize: '1.05rem', borderRadius: 12 }}
-                    onClick={() => {
-                      setScanMsg({ type: '', text: '' });
-                      setCamaraActiva(true);
-                    }}
-                    disabled={scanLoading}
-                  >
-                    <Camera size={20} />
-                    Escanear código QR
-                  </button>
-                )}
-
-                <hr style={{ border: 'none', borderTop: '1px solid var(--border)', margin: '12px 0 10px' }} />
-
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    if (codigoManual.trim()) {
-                      previsualizarQr({ p_token: null, p_codigo_corto: codigoManual.trim() });
-                    }
-                  }}
-                >
-                  <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-muted)', marginBottom: 6 }}>
-                    ¿Sin cámara? Ingresá el código de 8 letras
-                  </label>
-                  <div style={{ display: 'flex', gap: 8 }}>
-                    <input
-                      type="text"
-                      maxLength={10}
-                      placeholder="AB3K9P2M"
-                      value={codigoManual}
-                      onChange={(e) => setCodigoManual(e.target.value.toUpperCase())}
-                      style={{
-                        flex: 1,
-                        minWidth: 0,
-                        padding: '10px 12px',
-                        border: '1.5px solid var(--border)',
-                        borderRadius: 10,
-                        textTransform: 'uppercase',
-                        letterSpacing: '0.1em',
-                        fontWeight: 700,
-                      }}
-                    />
-                    <button
-                      type="submit"
-                      className="btn btn-blue"
-                      style={{ padding: '10px 14px', whiteSpace: 'nowrap' }}
-                      disabled={scanLoading || codigoManual.trim().length < 6}
-                    >
-                      <KeyRound size={16} />
-                      {scanLoading ? '...' : 'Sumar'}
-                    </button>
-                  </div>
-                </form>
-              </>
-            )}
-          </div>
-          {!qrPreview && !camaraActiva && <PromosPortadaCard />}
-          </>
-        )}
-
         {tab === 'movimientos' && (
-          <div className="card">
-            <h2 style={{ margin: '0 0 12px', color: 'var(--alcer-blue)', fontSize: '1.2rem' }}>
-              Mis movimientos
-            </h2>
-            {movimientos.length === 0 ? (
-              <p style={{ color: 'var(--text-muted)', margin: 0 }}>
-                Todavía no tenés movimientos. ¡Escaneá tu primera compra en caja!
-              </p>
-            ) : (
-              movimientos.map((m) => (
-                <div key={m.id} className="mov-item">
-                  <div>
-                    <div style={{ fontWeight: 700 }}>
-                      {TIPO_MOVIMIENTO_LABEL[m.tipo] || m.tipo}
+          <>
+            <PromosPortadaCard />
+            <div className="card" style={{ marginTop: 14 }}>
+              <h2 style={{ margin: '0 0 12px', color: 'var(--alcer-blue)', fontSize: '1.15rem' }}>
+                Mis movimientos
+              </h2>
+              {movimientos.length === 0 ? (
+                <p style={{ color: 'var(--text-muted)', margin: 0 }}>
+                  Todavía no tenés movimientos. Tocá el botón naranja <strong>QR</strong> abajo para sumar tu primera compra.
+                </p>
+              ) : (
+                movimientos.map((m) => (
+                  <div key={m.id} className="mov-item">
+                    <div>
+                      <div style={{ fontWeight: 700 }}>
+                        {TIPO_MOVIMIENTO_LABEL[m.tipo] || m.tipo}
+                      </div>
+                      <small style={{ color: 'var(--text-muted)' }}>
+                        {formatFechaHora(m.created_at)}
+                        {m.monto_centavos ? ` · ${formatPesosDesdeCentavos(m.monto_centavos)}` : ''}
+                      </small>
                     </div>
-                    <small style={{ color: 'var(--text-muted)' }}>
-                      {formatFechaHora(m.created_at)}
-                      {m.monto_centavos ? ` · ${formatPesosDesdeCentavos(m.monto_centavos)}` : ''}
-                    </small>
+                    <div className={m.puntos >= 0 ? 'mov-pts-pos' : 'mov-pts-neg'}>
+                      {m.puntos > 0 ? `+${formatPuntos(m.puntos)}` : formatPuntos(m.puntos)} pts
+                    </div>
                   </div>
-                  <div className={m.puntos >= 0 ? 'mov-pts-pos' : 'mov-pts-neg'}>
-                    {m.puntos > 0 ? `+${formatPuntos(m.puntos)}` : formatPuntos(m.puntos)} pts
-                  </div>
-                </div>
-              ))
-            )}
-          </div>
+                ))
+              )}
+            </div>
+          </>
         )}
 
         {tab === 'beneficios' && perfil && (
@@ -1138,33 +1021,176 @@ export default function ClienteApp() {
 
       <LegalModal tipo={legalModalTipo} onClose={() => setLegalModalTipo(null)} />
 
-      {/* Barra inferior fija */}
-      <nav className="bottom-nav">
-        <button
-          className={`bottom-nav-btn ${tab === 'escanear' ? 'active' : ''}`}
-          onClick={() => setTab('escanear')}
-        >
-          <ScanLine size={22} />
-          Escanear
-        </button>
-        <button
-          className={`bottom-nav-btn ${tab === 'movimientos' ? 'active' : ''}`}
-          onClick={() => {
-            detenerCamara();
-            setTab('movimientos');
+      {/* Modal de Sumar puntos (escáner QR + código corto de 8 letras) */}
+      {showScanModal && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(0,0,0,0.58)',
+            zIndex: 48,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: 16,
           }}
         >
-          <History size={22} />
+          <div className="card" style={{ width: '100%', maxWidth: 420, maxHeight: '90dvh', overflowY: 'auto' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+              <h3 style={{ margin: 0, color: 'var(--alcer-blue)', display: 'flex', alignItems: 'center', gap: 8 }}>
+                <QrCode size={20} color="var(--alcer-orange)" /> Sumar puntos
+              </h3>
+              <button
+                type="button"
+                className="btn btn-outline"
+                style={{ padding: 6 }}
+                onClick={() => {
+                  detenerCamara();
+                  setQrPreview(null);
+                  setShowScanModal(false);
+                }}
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            {scanMsg.text && (
+              <div className={`alert ${scanMsg.type === 'error' ? 'alert-error' : 'alert-success'}`}>
+                {scanMsg.text}
+              </div>
+            )}
+
+            {qrPreview ? (
+              <div style={{ border: '2px solid var(--alcer-blue)', borderRadius: 16, padding: 16, textAlign: 'center' }}>
+                <div className="topbar-badge" style={{ display: 'inline-block', marginBottom: 6 }}>
+                  Resumen de compra · {qrPreview.caja_nombre}
+                </div>
+                <p style={{ margin: '4px 0', color: 'var(--text-muted)', fontSize: '0.95rem' }}>
+                  Compra por <strong style={{ color: 'var(--text)', fontSize: '1.15rem' }}>{formatPesosDesdeCentavos(qrPreview.monto_centavos)}</strong>
+                </p>
+                <div style={{ fontSize: '1.8rem', fontWeight: 900, color: 'var(--alcer-orange)', margin: '6px 0 14px' }}>
+                  +{formatPuntos(qrPreview.puntos_calculados)} puntos
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-primary btn-full btn-lg"
+                  disabled={scanLoading}
+                  onClick={() => acreditar(qrPreview.params)}
+                >
+                  <CheckCircle2 size={20} />
+                  {scanLoading ? 'Acreditando...' : 'Confirmar y sumar puntos'}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-outline btn-full"
+                  style={{ marginTop: 8 }}
+                  disabled={scanLoading}
+                  onClick={() => setQrPreview(null)}
+                >
+                  Cancelar
+                </button>
+              </div>
+            ) : (
+              <>
+                {camaraActiva ? (
+                  <>
+                    <div className="scanner-box">
+                      <video ref={videoRef} playsInline muted />
+                    </div>
+                    <button type="button" className="btn btn-outline btn-full" onClick={detenerCamara}>
+                      Cerrar cámara
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-full btn-lg"
+                    onClick={() => {
+                      setScanMsg({ type: '', text: '' });
+                      setCamaraActiva(true);
+                    }}
+                    disabled={scanLoading}
+                  >
+                    <Camera size={20} />
+                    Abrir cámara para escanear QR
+                  </button>
+                )}
+
+                <hr style={{ border: 'none', borderTop: '1px solid var(--border)', margin: '16px 0 12px' }} />
+
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (codigoManual.trim()) {
+                      previsualizarQr({ p_token: null, p_codigo_corto: codigoManual.trim() });
+                    }
+                  }}
+                >
+                  <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 600, color: 'var(--text-muted)', marginBottom: 6 }}>
+                    ¿Sin cámara? Ingresá el código de 8 letras
+                  </label>
+                  <div style={{ display: 'flex', gap: 8 }}>
+                    <input
+                      type="text"
+                      maxLength={10}
+                      placeholder="AB3K9P2M"
+                      value={codigoManual}
+                      onChange={(e) => setCodigoManual(e.target.value.toUpperCase())}
+                      style={{
+                        flex: 1,
+                        minWidth: 0,
+                        padding: '10px 12px',
+                        border: '1.5px solid var(--border)',
+                        borderRadius: 10,
+                        textTransform: 'uppercase',
+                        letterSpacing: '0.1em',
+                        fontWeight: 700,
+                      }}
+                    />
+                    <button
+                      type="submit"
+                      className="btn btn-blue"
+                      style={{ padding: '10px 14px', whiteSpace: 'nowrap' }}
+                      disabled={scanLoading || codigoManual.trim().length < 6}
+                    >
+                      <KeyRound size={16} />
+                      {scanLoading ? '...' : 'Sumar'}
+                    </button>
+                  </div>
+                </form>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Barra inferior flotante estilo cápsula con botón QR destacado */}
+      <nav className="bottom-nav">
+        <button
+          className={`bottom-nav-btn ${tab === 'movimientos' ? 'active' : ''}`}
+          onClick={() => setTab('movimientos')}
+        >
+          <History size={21} />
           Movimientos
         </button>
         <button
-          className={`bottom-nav-btn ${tab === 'beneficios' ? 'active' : ''}`}
+          type="button"
+          className="bottom-nav-qr"
           onClick={() => {
-            detenerCamara();
-            setTab('beneficios');
+            setScanMsg({ type: '', text: '' });
+            setQrPreview(null);
+            setShowScanModal(true);
+            setCamaraActiva(true);
           }}
         >
-          <Gift size={22} />
+          <QrCode size={23} />
+          Escanear
+        </button>
+        <button
+          className={`bottom-nav-btn ${tab === 'beneficios' ? 'active' : ''}`}
+          onClick={() => setTab('beneficios')}
+        >
+          <Gift size={21} />
           Beneficios
         </button>
       </nav>
