@@ -153,46 +153,48 @@ export default function AdminPromosPortadaSection() {
           Sin avisos cargados todavía.
         </p>
       ) : (
-        promos.map((p) => (
-          <div key={p.id} className="mov-item" style={{ opacity: p.activo ? 1 : 0.55 }}>
-            <div>
-              <div style={{ fontWeight: 800, display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                <span className="topbar-badge">{p.etiqueta}</span>
-                {p.titulo}
+        <div className="scroll-list-5">
+          {promos.map((p) => (
+            <div key={p.id} className="mov-item" style={{ opacity: p.activo ? 1 : 0.55 }}>
+              <div>
+                <div style={{ fontWeight: 800, display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                  <span className="topbar-badge">{p.etiqueta}</span>
+                  {p.titulo}
+                </div>
+                <small style={{ color: 'var(--text-muted)' }}>{p.mensaje}</small>
               </div>
-              <small style={{ color: 'var(--text-muted)' }}>{p.mensaje}</small>
+              <div style={{ display: 'flex', gap: 6 }}>
+                <button
+                  type="button"
+                  className="btn btn-outline"
+                  style={{ padding: '6px 9px' }}
+                  onClick={() => setForm({ id: p.id, etiqueta: p.etiqueta, titulo: p.titulo, mensaje: p.mensaje, activo: p.activo })}
+                  title="Editar"
+                >
+                  <Edit3 size={15} />
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-outline"
+                  style={{ padding: '6px 9px' }}
+                  onClick={() => toggleActivo(p)}
+                  title={p.activo ? 'Ocultar' : 'Mostrar'}
+                >
+                  {p.activo ? <ToggleRight size={19} color="var(--success)" /> : <ToggleLeft size={19} />}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-outline"
+                  style={{ padding: '6px 9px', color: 'var(--danger)' }}
+                  onClick={() => eliminar(p)}
+                  title="Eliminar"
+                >
+                  <Trash2 size={15} />
+                </button>
+              </div>
             </div>
-            <div style={{ display: 'flex', gap: 6 }}>
-              <button
-                type="button"
-                className="btn btn-outline"
-                style={{ padding: '6px 9px' }}
-                onClick={() => setForm({ id: p.id, etiqueta: p.etiqueta, titulo: p.titulo, mensaje: p.mensaje, activo: p.activo })}
-                title="Editar"
-              >
-                <Edit3 size={15} />
-              </button>
-              <button
-                type="button"
-                className="btn btn-outline"
-                style={{ padding: '6px 9px' }}
-                onClick={() => toggleActivo(p)}
-                title={p.activo ? 'Ocultar' : 'Mostrar'}
-              >
-                {p.activo ? <ToggleRight size={19} color="var(--success)" /> : <ToggleLeft size={19} />}
-              </button>
-              <button
-                type="button"
-                className="btn btn-outline"
-                style={{ padding: '6px 9px', color: 'var(--danger)' }}
-                onClick={() => eliminar(p)}
-                title="Eliminar"
-              >
-                <Trash2 size={15} />
-              </button>
-            </div>
-          </div>
-        ))
+          ))}
+        </div>
       )}
     </div>
   );

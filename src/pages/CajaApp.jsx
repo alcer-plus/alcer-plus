@@ -67,7 +67,7 @@ export default function CajaApp() {
       .select('id, codigo_corto, monto_centavos, puntos_calculados, estado, created_at, usado_en')
       .eq('caja_id', cajaId)
       .order('created_at', { ascending: false })
-      .limit(8);
+      .limit(50);
     if (data) setUltimosQr(data);
   }
 
@@ -389,42 +389,44 @@ export default function CajaApp() {
                     Todavía no emitiste ningún QR.
                   </p>
                 ) : (
-                  ultimosQr.map((item) => (
-                    <div key={item.id} className="mov-item">
-                      <div>
-                        <div style={{ fontWeight: 700 }}>
-                          {formatPesosDesdeCentavos(item.monto_centavos)} ·{' '}
-                          <span style={{ color: 'var(--alcer-orange)' }}>+{formatPuntos(item.puntos_calculados)} pts</span>
+                  <div className="scroll-list-10">
+                    {ultimosQr.map((item) => (
+                      <div key={item.id} className="mov-item">
+                        <div>
+                          <div style={{ fontWeight: 700 }}>
+                            {formatPesosDesdeCentavos(item.monto_centavos)} ·{' '}
+                            <span style={{ color: 'var(--alcer-orange)' }}>+{formatPuntos(item.puntos_calculados)} pts</span>
+                          </div>
+                          <small style={{ color: 'var(--text-muted)' }}>
+                            {item.codigo_corto} · {formatFechaHora(item.created_at)}
+                          </small>
                         </div>
-                        <small style={{ color: 'var(--text-muted)' }}>
-                          {item.codigo_corto} · {formatFechaHora(item.created_at)}
-                        </small>
+                        <span
+                          style={{
+                            fontSize: '0.78rem',
+                            fontWeight: 800,
+                            padding: '4px 8px',
+                            borderRadius: 999,
+                            textTransform: 'uppercase',
+                            background:
+                              item.estado === 'usado'
+                                ? 'var(--success-bg)'
+                                : item.estado === 'pendiente'
+                                ? 'var(--warn-bg)'
+                                : '#E2E8F0',
+                            color:
+                              item.estado === 'usado'
+                                ? 'var(--success)'
+                                : item.estado === 'pendiente'
+                                ? 'var(--warn)'
+                                : 'var(--text-muted)',
+                          }}
+                        >
+                          {item.estado}
+                        </span>
                       </div>
-                      <span
-                        style={{
-                          fontSize: '0.78rem',
-                          fontWeight: 800,
-                          padding: '4px 8px',
-                          borderRadius: 999,
-                          textTransform: 'uppercase',
-                          background:
-                            item.estado === 'usado'
-                              ? 'var(--success-bg)'
-                              : item.estado === 'pendiente'
-                              ? 'var(--warn-bg)'
-                              : '#E2E8F0',
-                          color:
-                            item.estado === 'usado'
-                              ? 'var(--success)'
-                              : item.estado === 'pendiente'
-                              ? 'var(--warn)'
-                              : 'var(--text-muted)',
-                        }}
-                      >
-                        {item.estado}
-                      </span>
-                    </div>
-                  ))
+                    ))}
+                  </div>
                 )}
               </div>
             </div>

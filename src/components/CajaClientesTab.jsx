@@ -67,24 +67,26 @@ export default function CajaClientesTab() {
         ) : clientes.length === 0 ? (
           <p style={{ color: 'var(--text-muted)', margin: 0 }}>Sin resultados.</p>
         ) : (
-          clientes.map((c) => (
-            <div
-              key={c.id}
-              className="mov-item"
-              style={{ cursor: 'pointer', padding: '12px 8px', borderRadius: 10, background: seleccionado?.id === c.id ? '#eef2ff' : 'transparent' }}
-              onClick={() => verCliente(c)}
-            >
-              <div>
-                <div style={{ fontWeight: 700 }}>{c.nombre || 'Sin nombre'}</div>
-                <small style={{ color: 'var(--text-muted)' }}>
-                  {c.codigo_cliente} · {c.localidad || 'Sin localidad'}
-                </small>
+          <div className="scroll-list-10">
+            {clientes.map((c) => (
+              <div
+                key={c.id}
+                className="mov-item"
+                style={{ cursor: 'pointer', padding: '12px 8px', borderRadius: 10, background: seleccionado?.id === c.id ? '#eef2ff' : 'transparent' }}
+                onClick={() => verCliente(c)}
+              >
+                <div>
+                  <div style={{ fontWeight: 700 }}>{c.nombre || 'Sin nombre'}</div>
+                  <small style={{ color: 'var(--text-muted)' }}>
+                    {c.codigo_cliente} · {c.localidad || 'Sin localidad'}
+                  </small>
+                </div>
+                <div style={{ fontWeight: 800, color: 'var(--alcer-blue)' }}>
+                  {formatPuntos(c.puntos_disponibles)} pts
+                </div>
               </div>
-              <div style={{ fontWeight: 800, color: 'var(--alcer-blue)' }}>
-                {formatPuntos(c.puntos_disponibles)} pts
-              </div>
-            </div>
-          ))
+            ))}
+          </div>
         )}
       </div>
 
@@ -113,20 +115,22 @@ export default function CajaClientesTab() {
             ) : movimientos.length === 0 ? (
               <p style={{ color: 'var(--text-muted)', margin: 0 }}>Sin movimientos todavía.</p>
             ) : (
-              movimientos.map((m) => (
-                <div key={m.id} className="mov-item">
-                  <div>
-                    <div style={{ fontWeight: 700 }}>{TIPO_MOVIMIENTO_LABEL[m.tipo] || m.tipo}</div>
-                    <small style={{ color: 'var(--text-muted)' }}>
-                      {formatFechaHora(m.created_at)}
-                      {m.monto_centavos ? ` · ${formatPesosDesdeCentavos(m.monto_centavos)}` : ''}
-                    </small>
+              <div className="scroll-list-10">
+                {movimientos.map((m) => (
+                  <div key={m.id} className="mov-item">
+                    <div>
+                      <div style={{ fontWeight: 700 }}>{TIPO_MOVIMIENTO_LABEL[m.tipo] || m.tipo}</div>
+                      <small style={{ color: 'var(--text-muted)' }}>
+                        {formatFechaHora(m.created_at)}
+                        {m.monto_centavos ? ` · ${formatPesosDesdeCentavos(m.monto_centavos)}` : ''}
+                      </small>
+                    </div>
+                    <div className={m.puntos >= 0 ? 'mov-pts-pos' : 'mov-pts-neg'}>
+                      {m.puntos > 0 ? `+${formatPuntos(m.puntos)}` : formatPuntos(m.puntos)} pts
+                    </div>
                   </div>
-                  <div className={m.puntos >= 0 ? 'mov-pts-pos' : 'mov-pts-neg'}>
-                    {m.puntos > 0 ? `+${formatPuntos(m.puntos)}` : formatPuntos(m.puntos)} pts
-                  </div>
-                </div>
-              ))
+                ))}
+              </div>
             )}
           </>
         )}

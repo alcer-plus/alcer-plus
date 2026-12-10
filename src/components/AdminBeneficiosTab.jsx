@@ -337,55 +337,57 @@ export default function AdminBeneficiosTab() {
         ) : lista.length === 0 ? (
           <p style={{ color: 'var(--text-muted)', margin: 0 }}>Todavía no cargaste ofertas ni premios.</p>
         ) : (
-          lista.map((b) => (
-            <div key={b.id} className="mov-item" style={{ opacity: b.activo ? 1 : 0.55 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                {b.imagen_url && (
-                  <img
-                    src={b.imagen_url}
-                    alt={b.titulo}
-                    style={{
-                      width: 52,
-                      height: 52,
-                      objectFit: 'cover',
-                      borderRadius: 10,
-                      border: '1px solid var(--border)',
-                      flexShrink: 0,
-                    }}
-                  />
-                )}
-                <div>
-                  <div style={{ fontWeight: 800, display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                    {b.tipo === 'oferta_descuento' ? <Tag size={16} color="var(--alcer-orange)" /> : <Gift size={16} color="var(--alcer-blue)" />}
-                    {b.titulo}
-                    {b.solo_mayores_18 && (
-                      <span className="topbar-badge" style={{ background: 'var(--danger)' }}>+18</span>
-                    )}
+          <div className="scroll-list-5">
+            {lista.map((b) => (
+              <div key={b.id} className="mov-item" style={{ opacity: b.activo ? 1 : 0.55 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                  {b.imagen_url && (
+                    <img
+                      src={b.imagen_url}
+                      alt={b.titulo}
+                      style={{
+                        width: 52,
+                        height: 52,
+                        objectFit: 'cover',
+                        borderRadius: 10,
+                        border: '1px solid var(--border)',
+                        flexShrink: 0,
+                      }}
+                    />
+                  )}
+                  <div>
+                    <div style={{ fontWeight: 800, display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                      {b.tipo === 'oferta_descuento' ? <Tag size={16} color="var(--alcer-orange)" /> : <Gift size={16} color="var(--alcer-blue)" />}
+                      {b.titulo}
+                      {b.solo_mayores_18 && (
+                        <span className="topbar-badge" style={{ background: 'var(--danger)' }}>+18</span>
+                      )}
+                    </div>
+                    <small style={{ color: 'var(--text-muted)' }}>
+                      <strong>{formatPuntos(b.puntos_requeridos)} pts</strong>
+                      {b.porcentaje_descuento ? ` · ${b.porcentaje_descuento}% desc.` : ''}
+                      {b.stock != null ? ` · Stock: ${b.stock}` : ''}
+                      {b.descripcion ? ` · ${b.descripcion}` : ''}
+                    </small>
                   </div>
-                  <small style={{ color: 'var(--text-muted)' }}>
-                    <strong>{formatPuntos(b.puntos_requeridos)} pts</strong>
-                    {b.porcentaje_descuento ? ` · ${b.porcentaje_descuento}% desc.` : ''}
-                    {b.stock != null ? ` · Stock: ${b.stock}` : ''}
-                    {b.descripcion ? ` · ${b.descripcion}` : ''}
-                  </small>
+                </div>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <button type="button" className="btn btn-outline" style={{ padding: '6px 10px' }} onClick={() => editar(b)} title="Editar">
+                    <Edit3 size={16} />
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-outline"
+                    style={{ padding: '6px 10px' }}
+                    onClick={() => toggleActivo(b)}
+                    title={b.activo ? 'Desactivar' : 'Activar'}
+                  >
+                    {b.activo ? <ToggleRight size={20} color="var(--success)" /> : <ToggleLeft size={20} />}
+                  </button>
                 </div>
               </div>
-              <div style={{ display: 'flex', gap: 8 }}>
-                <button type="button" className="btn btn-outline" style={{ padding: '6px 10px' }} onClick={() => editar(b)} title="Editar">
-                  <Edit3 size={16} />
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-outline"
-                  style={{ padding: '6px 10px' }}
-                  onClick={() => toggleActivo(b)}
-                  title={b.activo ? 'Desactivar' : 'Activar'}
-                >
-                  {b.activo ? <ToggleRight size={20} color="var(--success)" /> : <ToggleLeft size={20} />}
-                </button>
-              </div>
-            </div>
-          ))
+            ))}
+          </div>
         )}
       </div>
 

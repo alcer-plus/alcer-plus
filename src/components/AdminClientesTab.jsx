@@ -166,7 +166,7 @@ export default function AdminClientesTab() {
         ) : clientes.length === 0 ? (
           <p style={{ color: 'var(--text-muted)', margin: 0 }}>No se encontraron clientes con esos filtros.</p>
         ) : (
-          <div style={{ overflowX: 'auto' }}>
+          <div className="scroll-table-10">
             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.92rem' }}>
               <thead>
                 <tr style={{ borderBottom: '2px solid var(--border)', textAlign: 'left', color: 'var(--text-muted)' }}>

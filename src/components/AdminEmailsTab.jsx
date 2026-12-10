@@ -257,23 +257,25 @@ export default function AdminEmailsTab({ resumenSemanalActivo, onToggleResumen }
         {campanas.length === 0 ? (
           <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: '0.9rem' }}>Todavía no se envió ninguna campaña.</p>
         ) : (
-          campanas.map((c) => (
-            <div key={c.id} className="mov-item">
-              <div>
-                <div style={{ fontWeight: 700 }}>
-                  {c.tipo === 'resumen_lunes' ? '📅 ' : '✉️ '}
-                  {c.asunto}
+          <div className="scroll-list-5">
+            {campanas.map((c) => (
+              <div key={c.id} className="mov-item">
+                <div>
+                  <div style={{ fontWeight: 700 }}>
+                    {c.tipo === 'resumen_lunes' ? '📅 ' : '✉️ '}
+                    {c.asunto}
+                  </div>
+                  <small style={{ color: 'var(--text-muted)' }}>
+                    {formatFechaHora(c.created_at)} · Enviados: <strong>{c.enviados_ok}/{c.destinatarios_total}</strong>
+                    {c.enviados_error > 0 ? ` · Errores: ${c.enviados_error}` : ''}
+                  </small>
                 </div>
-                <small style={{ color: 'var(--text-muted)' }}>
-                  {formatFechaHora(c.created_at)} · Enviados: <strong>{c.enviados_ok}/{c.destinatarios_total}</strong>
-                  {c.enviados_error > 0 ? ` · Errores: ${c.enviados_error}` : ''}
-                </small>
+                <span className="topbar-badge" style={{ background: c.estado === 'completada' ? 'var(--success)' : 'var(--alcer-blue)' }}>
+                  {c.estado}
+                </span>
               </div>
-              <span className="topbar-badge" style={{ background: c.estado === 'completada' ? 'var(--success)' : 'var(--alcer-blue)' }}>
-                {c.estado}
-              </span>
-            </div>
-          ))
+            ))}
+          </div>
         )}
       </div>
     </div>

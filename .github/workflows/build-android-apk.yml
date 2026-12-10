@@ -2,16 +2,6 @@ name: Compilar APK Android (Alcer+)
 
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - 'src/**'
-      - 'public/**'
-      - 'index.html'
-      - 'package.json'
-      - 'capacitor.config.json'
-      - 'scripts/configure-android.mjs'
-      - '.github/workflows/build-android-apk.yml'
 
 jobs:
   build-apk:
