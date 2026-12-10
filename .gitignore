@@ -10,6 +10,10 @@ android/
 .env
 .env.local
 .env.*.local
+*.keystore
+*.jks
+*.p12
+.keystore-secrets.txt
 
 # Sistema / IDE
 .DS_Store

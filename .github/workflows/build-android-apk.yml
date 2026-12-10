@@ -42,18 +42,35 @@ jobs:
           VITE_API_BASE_URL: https://alcer-plus.netlify.app
         run: npm run build
 
-      - name: Generar proyecto Android con Capacitor
+      - name: Generar proyecto Android con Capacitor (versionCode automático)
+        env:
+          ANDROID_VERSION_CODE: ${{ github.run_number }}
+          ANDROID_VERSION_NAME: 1.0.${{ github.run_number }}
         run: |
           npx cap add android
           node scripts/configure-android.mjs
           npx cap sync android
 
-      - name: Compilar APK instalable
+      - name: Compilar APK (Release firmado si hay Secrets, o Debug para pruebas)
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ALCER_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ALCER_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ALCER_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           cd android
           chmod +x gradlew
-          ./gradlew assembleDebug
-          cp app/build/outputs/apk/debug/app-debug.apk ../Alcer+.apk
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "Compilando APK RELEASE firmado (v1.0.${{ github.run_number }})..."
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > app/release.keystore
+            export ALCER_KEYSTORE_PATH="$(pwd)/app/release.keystore"
+            ./gradlew assembleRelease
+            cp app/build/outputs/apk/release/app-release.apk ../Alcer+.apk
+          else
+            echo "Sin ANDROID_KEYSTORE_BASE64 en Secrets -> compilando APK DEBUG de prueba..."
+            ./gradlew assembleDebug
+            cp app/build/outputs/apk/debug/app-debug.apk ../Alcer+.apk
+          fi
 
       - name: Publicar Alcer+.apk para descarga
         uses: actions/upload-artifact@v4
