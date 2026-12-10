@@ -50,8 +50,7 @@ if (fs.existsSync(buildGradlePath)) {
   gradle = gradle.replace(/versionName\s+"[^"]+"/, `versionName "${versionName}"`);
 
   if (!gradle.includes('signingConfigs')) {
-    const signingBlock = `
-    signingConfigs {
+    const replacement = `    signingConfigs {
         release {
             if (System.getenv("ALCER_KEYSTORE_PATH")) {
                 storeFile file(System.getenv("ALCER_KEYSTORE_PATH"))
@@ -62,13 +61,13 @@ if (fs.existsSync(buildGradlePath)) {
             }
         }
     }
-    buildTypes {`;
+    buildTypes {
+        release {
+            if (System.getenv("ALCER_KEYSTORE_PATH")) {
+                signingConfig signingConfigs.release
+            }`;
 
-    gradle = gradle.replace('    buildTypes {', signingBlock);
-    gradle = gradle.replace(
-      '        release {\n',
-      '        release {\n            signingConfig signingConfigs.release\n'
-    );
+    gradle = gradle.replace(/    buildTypes \{\r?\n        release \{/, replacement);
   }
 
   fs.writeFileSync(buildGradlePath, gradle, 'utf8');
