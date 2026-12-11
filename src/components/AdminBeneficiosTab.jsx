@@ -59,7 +59,7 @@ async function comprimirImagen(file) {
   });
 }
 
-export default function AdminBeneficiosTab() {
+export default function AdminBeneficiosTab({ modoPrograma = 'puntos' }) {
   const [lista, setLista] = useState([]);
   const [loading, setLoading] = useState(true);
   const [form, setForm] = useState(FORM_INICIAL);
@@ -174,6 +174,12 @@ export default function AdminBeneficiosTab() {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+      {modoPrograma === 'pesos_alcer' && (
+        <div className="alert alert-warn" style={{ marginBottom: 0 }}>
+          <strong>Modo Pesos Alcer activo:</strong> las ofertas y premios del catálogo de puntos están ocultos para los clientes.
+          Las <strong>Promociones y avisos en portada (solo texto)</strong> al final de esta pantalla siguen visibles normalmente.
+        </div>
+      )}
       <div className="card">
         <h2 style={{ margin: '0 0 14px', color: 'var(--alcer-blue)' }}>
           {form.id ? 'Editar Oferta / Premio' : 'Nueva Oferta o Premio del Catálogo'}

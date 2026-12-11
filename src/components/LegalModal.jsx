@@ -26,7 +26,7 @@ export default function LegalModal({ tipo, onClose }) {
       >
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
           <h3 style={{ margin: 0, color: 'var(--alcer-blue)' }}>
-            {esTyc ? 'Términos y Condiciones — Alcer+ (v1.0)' : 'Política de Privacidad — Alcer+ (v1.0)'}
+            {esTyc ? 'Términos y Condiciones — Alcer+ (v1.1)' : 'Política de Privacidad — Alcer+ (v1.0)'}
           </h3>
           <button type="button" className="btn btn-outline" style={{ padding: 6 }} onClick={onClose}>
             <X size={18} />
@@ -37,9 +37,9 @@ export default function LegalModal({ tipo, onClose }) {
           <div style={{ fontSize: '0.9rem', color: 'var(--text)', lineHeight: 1.55 }}>
             <p><strong>1. Organizador:</strong> El programa de fidelización <strong>Alcer+</strong> es administrado por <strong>Supermercado Alcer</strong>, con domicilio en Av. Garré 626, Carlos Tejedor, Provincia de Buenos Aires.</p>
             <p><strong>2. Participación y edades:</strong> El acceso es gratuito. Los menores de 13 años no pueden registrarse. Cuando esté habilitada la franja de 13 a 17 años, se requiere la autorización de un adulto responsable dentro de las 72 horas y quedan restringidos todos los beneficios exclusivos para mayores de 18 años.</p>
-            <p><strong>3. Acumulación de puntos:</strong> Los puntos se acreditan al escanear el código QR emitido por la línea de cajas (o ticket habilitado) según la equivalencia vigente informada en la aplicación. Los puntos no tienen valor monetario ni son canjeables por dinero en efectivo.</p>
-            <p><strong>4. Vencimiento y canjes:</strong> Cada lote de puntos tiene una vigencia informada en la aplicación y se consume por orden de vencimiento (primero los más antiguos). Los beneficios (descuentos y productos del catálogo) están sujetos a disponibilidad de stock y al puntaje mínimo vigente. Ante devoluciones o errores de carga, Supermercado Alcer podrá registrar movimientos compensatorios auditados.</p>
-            <p><strong>5. Modificaciones:</strong> Cualquier modificación de las condiciones esenciales del programa será informada previamente a los participantes conforme a la Ley 24.240 de Defensa del Consumidor, respetando los puntos ya acumulados.</p>
+            <p><strong>3. Modalidades de acumulación (Puntos o Pesos Alcer):</strong> Supermercado Alcer podrá operar el programa bajo la modalidad de <em>Sistema de Puntos</em> o bajo la modalidad de <em>Pesos Alcer ($ Alcer)</em>, según la configuración vigente informada en la aplicación. Los créditos se acumulan al escanear el código QR emitido en caja (o ticket habilitado) sobre el importe neto efectivamente abonado. Ni los puntos ni los Pesos Alcer constituyen dinero de curso legal ni son canjeables por efectivo.</p>
+            <p><strong>4. Vencimiento, topes y canjes:</strong> Cada lote acreditado tiene una vigencia informada en la aplicación y se consume por orden de vencimiento (primero los más antiguos). En modo Puntos, los beneficios del catálogo están sujetos a stock y puntaje mínimo. En modo Pesos Alcer, el saldo acumulado puede aplicarse como descuento directo en compras en Supermercado Alcer respetando el monto mínimo y los topes diarios vigentes. Ante devoluciones o errores de carga, Supermercado Alcer podrá registrar movimientos compensatorios auditados.</p>
+            <p><strong>5. Modificaciones:</strong> Cualquier modificación de las condiciones esenciales o cambio de modalidad del programa será informada previamente a los participantes conforme a la Ley 24.240 de Defensa del Consumidor, respetando el valor acumulado mediante conversión transparente.</p>
           </div>
         ) : (
           <div style={{ fontSize: '0.9rem', color: 'var(--text)', lineHeight: 1.55 }}>

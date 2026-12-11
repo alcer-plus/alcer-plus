@@ -25,9 +25,10 @@ export default async (req) => {
     const sb = getServiceSupabase();
     const uid = userData.user.id;
 
-    const [{ data: perfil }, { data: saldo }] = await Promise.all([
+    const [{ data: perfil }, { data: saldo }, { data: cfg }] = await Promise.all([
       sb.from('perfiles').select('nombre, email, codigo_cliente, perfil_completo').eq('id', uid).single(),
       sb.from('saldos').select('puntos_disponibles').eq('cliente_id', uid).single(),
+      sb.from('configuracion_puntos').select('modo_programa').is('vigente_hasta', null).maybeSingle(),
     ]);
 
     if (!perfil?.perfil_completo) {
@@ -49,6 +50,13 @@ export default async (req) => {
     const siteUrl = process.env.URL || 'https://alcer-plus.netlify.app';
     const nombreSafe = escapeHtml(perfil.nombre || 'Cliente');
     const ptsBienvenida = Number(saldo?.puntos_disponibles || 0);
+    const esPesos = cfg?.modo_programa === 'pesos_alcer';
+    const txtBienvenida = esPesos
+      ? `Ya tenés +$ ${formatPuntosAr(ptsBienvenida)} Alcer de bienvenida acreditados.`
+      : `Ya tenés +${formatPuntosAr(ptsBienvenida)} puntos de bienvenida acreditados.`;
+    const txtComoSumar = esPesos
+      ? '¿Cómo sumar Pesos Alcer?'
+      : '¿Cómo sumar puntos?';
 
     // Correo 100% transaccional (sin publicidad ni ofertas comerciales)
     const html = `
@@ -62,9 +70,9 @@ export default async (req) => {
           <div style="background:#F5F7FA;border:1.5px solid #E2E8F0;border-radius:10px;padding:14px;text-align:center;margin:16px 0;">
             <div style="font-size:12px;color:#5B6472;">Tu código de cliente</div>
             <div style="font-size:24px;font-weight:900;letter-spacing:4px;color:#003893;">${escapeHtml(perfil.codigo_cliente)}</div>
-            ${ptsBienvenida > 0 ? `<div style="margin-top:8px;color:#15803D;font-weight:bold;">Ya tenés +${formatPuntosAr(ptsBienvenida)} puntos de bienvenida acreditados.</div>` : ''}
+            ${ptsBienvenida > 0 ? `<div style="margin-top:8px;color:#15803D;font-weight:bold;">${txtBienvenida}</div>` : ''}
           </div>
-          <p><strong>¿Cómo sumar puntos?</strong> Al finalizar tu compra en caja, abrí la app y escaneá el código QR que te muestra el cajero.</p>
+          <p><strong>${txtComoSumar}</strong> Al finalizar tu compra en caja, abrí la app y escaneá el código QR que te muestra el cajero.</p>
           <p style="font-size:12px;color:#5B6472;margin-top:18px;">
             Supermercado Alcer · Av. Garré 626, Carlos Tejedor.<br/>
             Este es un correo transaccional de confirmación de registro.
@@ -73,7 +81,7 @@ export default async (req) => {
       </div>
     `;
 
-    const text = `Hola ${perfil.nombre || 'Cliente'},\n\nTu cuenta en Alcer+ de Supermercado Alcer ya está activa.\nTu código de cliente: ${perfil.codigo_cliente}\n${ptsBienvenida > 0 ? `Puntos de bienvenida: +${formatPuntosAr(ptsBienvenida)} pts\n` : ''}\nPara sumar puntos, escaneá el QR de caja desde la app: ${siteUrl}`;
+    const text = `Hola ${perfil.nombre || 'Cliente'},\n\nTu cuenta en Alcer+ de Supermercado Alcer ya está activa.\nTu código de cliente: ${perfil.codigo_cliente}\n${ptsBienvenida > 0 ? `${txtBienvenida}\n` : ''}\nEscaneá el QR de caja desde la app: ${siteUrl}`;
 
     const res = await enviarBrevo({
       toEmail: perfil.email,

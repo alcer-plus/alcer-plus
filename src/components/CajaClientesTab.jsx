@@ -4,11 +4,11 @@ import { supabase } from '../lib/supabase';
 import {
   formatFechaHora,
   formatPesosDesdeCentavos,
-  formatPuntos,
+  formatUnidad,
   TIPO_MOVIMIENTO_LABEL,
 } from '../lib/format';
 
-export default function CajaClientesTab() {
+export default function CajaClientesTab({ modoPrograma = 'puntos' }) {
   const [query, setQuery] = useState('');
   const [clientes, setClientes] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -82,7 +82,7 @@ export default function CajaClientesTab() {
                   </small>
                 </div>
                 <div style={{ fontWeight: 800, color: 'var(--alcer-blue)' }}>
-                  {formatPuntos(c.puntos_disponibles)} pts
+                  {formatUnidad(c.puntos_disponibles, modoPrograma)}
                 </div>
               </div>
             ))}
@@ -105,7 +105,7 @@ export default function CajaClientesTab() {
             <div className="saldo-card" style={{ marginTop: 14, padding: 16 }}>
               <div className="saldo-label">Saldo disponible</div>
               <div className="saldo-valor" style={{ fontSize: '2rem' }}>
-                {formatPuntos(seleccionado.puntos_disponibles)} pts
+                {formatUnidad(seleccionado.puntos_disponibles, modoPrograma)}
               </div>
             </div>
 
@@ -126,7 +126,7 @@ export default function CajaClientesTab() {
                       </small>
                     </div>
                     <div className={m.puntos >= 0 ? 'mov-pts-pos' : 'mov-pts-neg'}>
-                      {m.puntos > 0 ? `+${formatPuntos(m.puntos)}` : formatPuntos(m.puntos)} pts
+                      {formatUnidad(m.puntos, m.unidad || modoPrograma, { conSigno: true })}
                     </div>
                   </div>
                 ))}

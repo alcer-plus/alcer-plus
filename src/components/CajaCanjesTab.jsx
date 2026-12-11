@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Bell, CheckCircle2, Gift, KeyRound, RefreshCw, Tag } from 'lucide-react';
+import { Bell, CheckCircle2, Gift, KeyRound, RefreshCw, Tag, Wallet } from 'lucide-react';
 import { supabase } from '../lib/supabase';
-import { formatFechaHora, formatPuntos } from '../lib/format';
+import { formatFechaHora, formatUnidad } from '../lib/format';
 
-export default function CajaCanjesTab({ onPendientesChange }) {
+export default function CajaCanjesTab({ modoPrograma = 'puntos', onPendientesChange }) {
   const [pendientes, setPendientes] = useState([]);
   const [codigo, setCodigo] = useState('');
   const [loading, setLoading] = useState(true);
@@ -78,7 +78,7 @@ export default function CajaCanjesTab({ onPendientesChange }) {
           <CheckCircle2 size={72} />
           <h1>Canje aceptado</h1>
           <p style={{ fontSize: '1.2rem', fontWeight: 700 }}>
-            {exito.snapshot_titulo} (-{formatPuntos(exito.puntos_usados)} pts)
+            {exito.snapshot_titulo} ({formatUnidad(-Math.abs(exito.puntos_usados), exito.snapshot_tipo === 'pesos_alcer' ? 'pesos_alcer' : 'puntos', { conSigno: true, sufijoAlcer: true })})
           </p>
         </div>
       )}
@@ -128,7 +128,9 @@ export default function CajaCanjesTab({ onPendientesChange }) {
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, flexWrap: 'wrap' }}>
                     <div>
                       <div style={{ fontWeight: 900, fontSize: '1.15rem', color: 'var(--alcer-blue)', display: 'flex', alignItems: 'center', gap: 6 }}>
-                        {item.snapshot_tipo === 'oferta_descuento' ? (
+                        {item.snapshot_tipo === 'pesos_alcer' ? (
+                          <Wallet size={18} color="var(--alcer-orange)" />
+                        ) : item.snapshot_tipo === 'oferta_descuento' ? (
                           <Tag size={18} color="var(--alcer-orange)" />
                         ) : (
                           <Gift size={18} color="var(--alcer-blue)" />
@@ -145,10 +147,16 @@ export default function CajaCanjesTab({ onPendientesChange }) {
                     </div>
                     <div style={{ textAlign: 'right' }}>
                       <div style={{ fontWeight: 900, fontSize: '1.2rem', color: 'var(--alcer-orange)' }}>
-                        -{formatPuntos(item.puntos_usados)} pts
+                        {formatUnidad(-Math.abs(item.puntos_usados), item.snapshot_tipo === 'pesos_alcer' ? 'pesos_alcer' : 'puntos', { conSigno: true, sufijoAlcer: true })}
                       </div>
                     </div>
                   </div>
+
+                  {item.snapshot_tipo === 'pesos_alcer' && (
+                    <div className="alert alert-warn" style={{ marginTop: 10, marginBottom: 10 }}>
+                      Descontá <strong>{formatUnidad(item.puntos_usados, 'pesos_alcer')}</strong> en Ábaco. Verificá que el total de la compra sea igual o mayor al monto canjeado, y luego emití el QR solo por el <strong>neto pagado</strong>.
+                    </div>
+                  )}
 
                   {item.snapshot_tipo === 'oferta_descuento' && (
                     <div className="alert alert-warn" style={{ marginTop: 10, marginBottom: 10 }}>

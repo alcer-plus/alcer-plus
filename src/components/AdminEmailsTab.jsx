@@ -3,7 +3,7 @@ import { CalendarClock, Mail, RefreshCw, Send } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { formatFechaHora, LOCALIDADES_ZONA } from '../lib/format';
 
-export default function AdminEmailsTab({ resumenSemanalActivo, onToggleResumen }) {
+export default function AdminEmailsTab({ modoPrograma = 'puntos', resumenSemanalActivo, onToggleResumen }) {
   const [asunto, setAsunto] = useState('');
   const [cuerpo, setCuerpo] = useState('');
   const [incluyeBeneficios, setIncluyeBeneficios] = useState(true);
@@ -94,7 +94,7 @@ export default function AdminEmailsTab({ resumenSemanalActivo, onToggleResumen }
         accion: 'encolar_y_enviar',
         asunto,
         cuerpo_texto: cuerpo,
-        incluye_beneficios: incluyeBeneficios,
+        incluye_beneficios: modoPrograma === 'pesos_alcer' ? false : incluyeBeneficios,
         localidad,
         genero,
       });
@@ -129,7 +129,9 @@ export default function AdminEmailsTab({ resumenSemanalActivo, onToggleResumen }
             <CalendarClock size={20} color="var(--alcer-orange)" /> Resumen semanal automático (Lunes 09:00 hs)
           </h3>
           <small style={{ color: 'var(--text-muted)' }}>
-            Envía cada lunes los beneficios activos del catálogo a los clientes mayores de 18 suscriptos.
+            {modoPrograma === 'pesos_alcer'
+              ? 'En modo Pesos Alcer el resumen automático de catálogo de puntos queda pausado (las campañas manuales funcionan normal).'
+              : 'Envía cada lunes los beneficios activos del catálogo a los clientes mayores de 18 suscriptos.'}
           </small>
         </div>
         <button
@@ -185,16 +187,18 @@ export default function AdminEmailsTab({ resumenSemanalActivo, onToggleResumen }
             />
           </div>
 
-          <label className="checkbox-row">
-            <input
-              type="checkbox"
-              checked={incluyeBeneficios}
-              onChange={(e) => setIncluyeBeneficios(e.target.checked)}
-            />
-            <span>
-              <strong>Incluir bloque automático con las ofertas y premios activos</strong> (con puntos y condiciones).
-            </span>
-          </label>
+          {modoPrograma !== 'pesos_alcer' && (
+            <label className="checkbox-row">
+              <input
+                type="checkbox"
+                checked={incluyeBeneficios}
+                onChange={(e) => setIncluyeBeneficios(e.target.checked)}
+              />
+              <span>
+                <strong>Incluir bloque automático con las ofertas y premios activos</strong> (con puntos y condiciones).
+              </span>
+            </label>
+          )}
 
           <div className="form-grid-2" style={{ marginTop: 12 }}>
             <div className="field">

@@ -9,6 +9,7 @@ import {
   LogOut,
   QrCode,
   User,
+  Wallet,
   X,
 } from 'lucide-react';
 import { App as CapacitorApp } from '@capacitor/app';
@@ -16,6 +17,7 @@ import { Browser } from '@capacitor/browser';
 import { supabase } from '../lib/supabase';
 import { API_BASE, IS_NATIVE_APP, NATIVE_REDIRECT_URL } from '../lib/api';
 import ClienteBeneficiosTab from '../components/ClienteBeneficiosTab';
+import ClienteUsarPesosTab from '../components/ClienteUsarPesosTab';
 import LegalModal from '../components/LegalModal';
 import IosInstallBanner from '../components/IosInstallBanner';
 import PromosPortadaCard from '../components/PromosPortadaCard';
@@ -24,6 +26,7 @@ import {
   formatFechaHora,
   formatPesosDesdeCentavos,
   formatPuntos,
+  formatUnidad,
   LOCALIDADES_ZONA,
   TIPO_MOVIMIENTO_LABEL,
 } from '../lib/format';
@@ -42,6 +45,8 @@ export default function ClienteApp() {
   const [showScanModal, setShowScanModal] = useState(false);
   const [showTutorModal, setShowTutorModal] = useState(false);
   const [legalModalTipo, setLegalModalTipo] = useState(null);
+  const [requiereReaceptarTyc, setRequiereReaceptarTyc] = useState(false);
+  const [reaceptandoTyc, setReaceptandoTyc] = useState(false);
 
   // Onboarding
   const [obForm, setObForm] = useState({
@@ -146,10 +151,21 @@ export default function ClienteApp() {
 
   async function cargarTodo(user) {
     setChecking(true);
-    const [{ data: p }, { data: cfg }, { data: prefMkt }] = await Promise.all([
+    const [{ data: p }, { data: cfg }, { data: prefMkt }, { data: tycV11 }] = await Promise.all([
       supabase.from('perfiles').select('*').eq('id', user.id).single(),
-      supabase.from('configuracion_puntos').select('permitir_menores_13_17, minimo_puntos_canje').is('vigente_hasta', null).single(),
+      supabase
+        .from('configuracion_puntos')
+        .select('modo_programa, permitir_menores_13_17, minimo_puntos_canje, minimo_pesos_alcer_canje')
+        .is('vigente_hasta', null)
+        .single(),
       supabase.from('preferencias_marketing').select('acepta_marketing').eq('cliente_id', user.id).maybeSingle(),
+      supabase
+        .from('aceptaciones_legales')
+        .select('id')
+        .eq('cliente_id', user.id)
+        .eq('tipo', 'tyc')
+        .eq('version', '1.1')
+        .maybeSingle(),
     ]);
 
     if (cfg) setConfigActiva(cfg);
@@ -160,6 +176,7 @@ export default function ClienteApp() {
       setObForm((prev) => ({ ...prev, nombre: p.nombre || '' }));
       setEditNombre(p.nombre || '');
       setEditLocalidad(p.localidad || '');
+      setRequiereReaceptarTyc(Boolean(p.perfil_completo && p.estado_cuenta === 'activa' && !tycV11));
 
       if (p.perfil_completo && p.estado_cuenta === 'activa') {
         await Promise.all([refrescarPuntos(user.id), refrescarEstadoTutor()]);
@@ -269,7 +286,7 @@ export default function ClienteApp() {
       supabase.rpc('cliente_obtener_resumen'),
       supabase
         .from('movimientos_puntos')
-        .select('id, tipo, puntos, monto_centavos, motivo, created_at')
+        .select('id, tipo, puntos, monto_centavos, motivo, unidad, created_at')
         .eq('cliente_id', userId)
         .order('created_at', { ascending: false })
         .limit(50),
@@ -332,9 +349,10 @@ export default function ClienteApp() {
       if (!data?.ok) {
         const mapa = {
           qr_invalido_o_expirado: 'El QR ya fue usado, venció o el código es incorrecto.',
+          qr_modo_distinto: 'Este QR fue emitido en otra modalidad del programa. Pedile uno nuevo al cajero.',
           bloqueado_temporalmente: 'Demasiados intentos fallidos. Esperá 15 minutos antes de volver a intentar.',
-          perfil_incompleto: 'Completá tu perfil antes de sumar puntos.',
-          cuenta_no_activa: 'Tu cuenta no está activa para acreditar puntos.',
+          perfil_incompleto: 'Completá tu perfil antes de sumar.',
+          cuenta_no_activa: 'Tu cuenta no está activa para acreditar.',
           tutor_plazo_vencido: 'Venció el plazo de 72 horas para validar a tu adulto responsable.',
         };
         setScanMsg({ type: 'error', text: mapa[data?.motivo] || 'QR inválido o vencido.' });
@@ -363,9 +381,11 @@ export default function ClienteApp() {
       if (!data?.ok) {
         const mapa = {
           qr_invalido_o_expirado: 'El QR ya fue usado, venció o el código es incorrecto.',
+          qr_modo_distinto: 'Este QR fue emitido en otra modalidad del programa. Pedile uno nuevo al cajero.',
+          tope_diario_alcanzado: `Ya alcanzaste el tope diario de ${formatUnidad(data?.tope_diario || 0, 'pesos_alcer', { sufijoAlcer: true })} por hoy.`,
           bloqueado_temporalmente: 'Demasiados intentos fallidos. Esperá 15 minutos antes de volver a intentar.',
-          perfil_incompleto: 'Completá tu perfil antes de sumar puntos.',
-          cuenta_no_activa: 'Tu cuenta no está activa para acreditar puntos.',
+          perfil_incompleto: 'Completá tu perfil antes de sumar.',
+          cuenta_no_activa: 'Tu cuenta no está activa para acreditar.',
           tutor_plazo_vencido: 'Venció el plazo de 72 horas para validar a tu adulto responsable.',
         };
         setScanMsg({ type: 'error', text: mapa[data?.motivo] || 'No se pudo acreditar el QR.' });
@@ -380,6 +400,8 @@ export default function ClienteApp() {
       setExitoOverlay({
         puntos: data.puntos_acreditados,
         saldo: data.saldo_disponible,
+        modo: data.modo_programa || configActiva?.modo_programa || 'puntos',
+        topeParcial: Boolean(data.tope_parcial),
       });
       if (session?.user) await refrescarPuntos(session.user.id);
       setTimeout(() => setExitoOverlay(null), 2600);
@@ -431,7 +453,7 @@ export default function ClienteApp() {
         p_fecha_nacimiento: obForm.fecha_nacimiento,
         p_genero: obForm.genero,
         p_localidad: obForm.localidad,
-        p_version_tyc: '1.0',
+        p_version_tyc: '1.1',
         p_version_privacidad: '1.0',
         p_acepta_tyc: obForm.acepta_tyc,
         p_acepta_privacidad: obForm.acepta_privacidad,
@@ -669,7 +691,7 @@ export default function ClienteApp() {
                 >
                   Términos y Condiciones
                 </button>{' '}
-                del programa de fidelización Alcer+ (v1.0).
+                del programa de fidelización Alcer+ (v1.1).
               </span>
             </label>
 
@@ -719,6 +741,50 @@ export default function ClienteApp() {
           </button>
         </div>
         <LegalModal tipo={legalModalTipo} onClose={() => setLegalModalTipo(null)} />
+
+      {/* Reaceptación de Términos y Condiciones v1.1 para clientes ya registrados */}
+      {requiereReaceptarTyc && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(0,0,0,0.6)',
+            zIndex: 55,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: 16,
+          }}
+        >
+          <div className="card" style={{ width: '100%', maxWidth: 420 }}>
+            <h3 style={{ margin: '0 0 8px', color: 'var(--alcer-blue)' }}>Actualización de Términos (v1.1)</h3>
+            <p style={{ margin: '0 0 12px', fontSize: '0.9rem', color: 'var(--text-muted)' }}>
+              Actualizamos los Términos y Condiciones de Alcer+ para incluir la modalidad de Pesos Alcer ($ Alcer) además del Sistema de Puntos.
+            </p>
+            <button
+              type="button"
+              className="btn btn-outline btn-full"
+              style={{ marginBottom: 10 }}
+              onClick={() => setLegalModalTipo('tyc')}
+            >
+              Leer Términos y Condiciones (v1.1)
+            </button>
+            <button
+              type="button"
+              className="btn btn-primary btn-full btn-lg"
+              disabled={reaceptandoTyc}
+              onClick={async () => {
+                setReaceptandoTyc(true);
+                const { error } = await supabase.rpc('cliente_aceptar_tyc', { p_version: '1.1' });
+                setReaceptandoTyc(false);
+                if (!error) setRequiereReaceptarTyc(false);
+              }}
+            >
+              {reaceptandoTyc ? 'Guardando...' : 'Aceptar y continuar'}
+            </button>
+          </div>
+        </div>
+      )}
       </div>
     );
   }
@@ -777,16 +843,26 @@ export default function ClienteApp() {
     );
   }
 
+  const modoPrograma = configActiva?.modo_programa || 'puntos';
+  const esPesosAlcer = modoPrograma === 'pesos_alcer';
+
   // 4) App principal del cliente
   return (
     <div className={tab === 'movimientos' ? 'cliente-shell-locked' : undefined}>
       {exitoOverlay && (
         <div className="feedback-overlay" onClick={() => setExitoOverlay(null)}>
           <CheckCircle2 size={76} />
-          <h1>+{formatPuntos(exitoOverlay.puntos)} pts</h1>
+          <h1>{formatUnidad(exitoOverlay.puntos, exitoOverlay.modo || modoPrograma, { conSigno: true, sufijoAlcer: true })}</h1>
           <p style={{ fontSize: '1.15rem', fontWeight: 700 }}>
-            ¡Puntos sumados! Tu saldo actual es {formatPuntos(exitoOverlay.saldo)} pts
+            {exitoOverlay.modo === 'pesos_alcer'
+              ? `¡Pesos Alcer sumados! Tu saldo actual es ${formatUnidad(exitoOverlay.saldo, 'pesos_alcer')}`
+              : `¡Puntos sumados! Tu saldo actual es ${formatPuntos(exitoOverlay.saldo)} pts`}
           </p>
+          {exitoOverlay.topeParcial && (
+            <p style={{ fontSize: '0.92rem', opacity: 0.92, marginTop: 4 }}>
+              Se acreditó hasta completar el tope diario vigente.
+            </p>
+          )}
         </div>
       )}
 
@@ -816,11 +892,11 @@ export default function ClienteApp() {
         )}
 
         <div className="saldo-card">
-          <div className="saldo-label">Tus puntos disponibles</div>
-          <div className="saldo-valor">{formatPuntos(resumen.puntos_disponibles)} pts</div>
+          <div className="saldo-label">{esPesosAlcer ? 'Tus pesos disponibles' : 'Tus puntos disponibles'}</div>
+          <div className="saldo-valor">{formatUnidad(resumen.puntos_disponibles, modoPrograma)}</div>
           {resumen.proximo_vencimiento_puntos > 0 && (
             <div className="saldo-sub">
-              Próximo vencimiento: {formatPuntos(resumen.proximo_vencimiento_puntos)} pts el{' '}
+              Próximo vencimiento: {formatUnidad(resumen.proximo_vencimiento_puntos, modoPrograma)} el{' '}
               {formatFechaCorta(resumen.proximo_vencimiento_fecha)}
             </div>
           )}
@@ -848,10 +924,11 @@ export default function ClienteApp() {
                         <small style={{ color: 'var(--text-muted)' }}>
                           {formatFechaHora(m.created_at)}
                           {m.monto_centavos ? ` · ${formatPesosDesdeCentavos(m.monto_centavos)}` : ''}
+                          {m.motivo && m.tipo === 'compra_caja' ? ` · ${m.motivo}` : ''}
                         </small>
                       </div>
                       <div className={m.puntos >= 0 ? 'mov-pts-pos' : 'mov-pts-neg'}>
-                        {m.puntos > 0 ? `+${formatPuntos(m.puntos)}` : formatPuntos(m.puntos)} pts
+                        {formatUnidad(m.puntos, m.unidad || modoPrograma, { conSigno: true })}
                       </div>
                     </div>
                   ))
@@ -862,13 +939,23 @@ export default function ClienteApp() {
         )}
 
         {tab === 'beneficios' && perfil && (
-          <ClienteBeneficiosTab
-            perfil={perfil}
-            resumen={resumen}
-            configActiva={configActiva}
-            tutorEstado={tutorEstado}
-            onActualizado={() => session?.user && refrescarPuntos(session.user.id)}
-          />
+          esPesosAlcer ? (
+            <ClienteUsarPesosTab
+              perfil={perfil}
+              resumen={resumen}
+              configActiva={configActiva}
+              tutorEstado={tutorEstado}
+              onActualizado={() => session?.user && refrescarPuntos(session.user.id)}
+            />
+          ) : (
+            <ClienteBeneficiosTab
+              perfil={perfil}
+              resumen={resumen}
+              configActiva={configActiva}
+              tutorEstado={tutorEstado}
+              onActualizado={() => session?.user && refrescarPuntos(session.user.id)}
+            />
+          )
         )}
       </main>
 
@@ -1023,6 +1110,50 @@ export default function ClienteApp() {
 
       <LegalModal tipo={legalModalTipo} onClose={() => setLegalModalTipo(null)} />
 
+      {/* Reaceptación de Términos y Condiciones v1.1 para clientes ya registrados */}
+      {requiereReaceptarTyc && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(0,0,0,0.6)',
+            zIndex: 55,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: 16,
+          }}
+        >
+          <div className="card" style={{ width: '100%', maxWidth: 420 }}>
+            <h3 style={{ margin: '0 0 8px', color: 'var(--alcer-blue)' }}>Actualización de Términos (v1.1)</h3>
+            <p style={{ margin: '0 0 12px', fontSize: '0.9rem', color: 'var(--text-muted)' }}>
+              Actualizamos los Términos y Condiciones de Alcer+ para incluir la modalidad de Pesos Alcer ($ Alcer) además del Sistema de Puntos.
+            </p>
+            <button
+              type="button"
+              className="btn btn-outline btn-full"
+              style={{ marginBottom: 10 }}
+              onClick={() => setLegalModalTipo('tyc')}
+            >
+              Leer Términos y Condiciones (v1.1)
+            </button>
+            <button
+              type="button"
+              className="btn btn-primary btn-full btn-lg"
+              disabled={reaceptandoTyc}
+              onClick={async () => {
+                setReaceptandoTyc(true);
+                const { error } = await supabase.rpc('cliente_aceptar_tyc', { p_version: '1.1' });
+                setReaceptandoTyc(false);
+                if (!error) setRequiereReaceptarTyc(false);
+              }}
+            >
+              {reaceptandoTyc ? 'Guardando...' : 'Aceptar y continuar'}
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Modal de Sumar puntos (escáner QR + código corto de 8 letras) */}
       {showScanModal && (
         <div
@@ -1071,7 +1202,7 @@ export default function ClienteApp() {
                   Compra por <strong style={{ color: 'var(--text)', fontSize: '1.15rem' }}>{formatPesosDesdeCentavos(qrPreview.monto_centavos)}</strong>
                 </p>
                 <div style={{ fontSize: '1.8rem', fontWeight: 900, color: 'var(--alcer-orange)', margin: '6px 0 14px' }}>
-                  +{formatPuntos(qrPreview.puntos_calculados)} puntos
+                  {formatUnidad(qrPreview.puntos_calculados, qrPreview.modo_programa || modoPrograma, { conSigno: true, sufijoAlcer: true })}
                 </div>
                 <button
                   type="button"
@@ -1080,7 +1211,7 @@ export default function ClienteApp() {
                   onClick={() => acreditar(qrPreview.params)}
                 >
                   <CheckCircle2 size={20} />
-                  {scanLoading ? 'Acreditando...' : 'Confirmar y sumar puntos'}
+                  {scanLoading ? 'Acreditando...' : esPesosAlcer ? 'Confirmar y sumar pesos' : 'Confirmar y sumar puntos'}
                 </button>
                 <button
                   type="button"
@@ -1192,8 +1323,8 @@ export default function ClienteApp() {
           className={`bottom-nav-btn ${tab === 'beneficios' ? 'active' : ''}`}
           onClick={() => setTab('beneficios')}
         >
-          <Gift size={21} />
-          Beneficios
+          {esPesosAlcer ? <Wallet size={21} /> : <Gift size={21} />}
+          {esPesosAlcer ? 'Usar pesos' : 'Beneficios'}
         </button>
       </nav>
     </div>

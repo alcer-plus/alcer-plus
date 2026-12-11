@@ -159,13 +159,22 @@ export default async (req) => {
         return new Response(JSON.stringify({ ok: false, motivo: 'esperar_cooldown' }), { status: 429 });
       }
 
+      const { data: cfgActual } = await sb
+        .from('configuracion_puntos')
+        .select('modo_programa')
+        .is('vigente_hasta', null)
+        .maybeSingle();
+
+      const incluyeBeneficiosEfectivo =
+        cfgActual?.modo_programa === 'pesos_alcer' ? false : incluyeBeneficios;
+
       const { data: campana, error: cErr } = await sb
         .from('campanas_email')
         .insert({
           tipo: 'manual',
           asunto,
           cuerpo_texto: cuerpoTexto,
-          incluye_beneficios: incluyeBeneficios,
+          incluye_beneficios: incluyeBeneficiosEfectivo,
           filtros_json: { localidad: localidadFiltro || null, genero: generoFiltro || null },
           destinatarios_total: destinatarios.length,
           estado: 'en_cola',

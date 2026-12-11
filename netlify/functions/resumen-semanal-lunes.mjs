@@ -16,12 +16,12 @@ export default async () => {
 
     const { data: cfg } = await sb
       .from('configuracion_puntos')
-      .select('resumen_semanal_activo')
+      .select('resumen_semanal_activo, modo_programa')
       .is('vigente_hasta', null)
       .single();
 
-    if (!cfg?.resumen_semanal_activo) {
-      console.log('resumen-semanal-lunes: desactivado en configuración.');
+    if (!cfg?.resumen_semanal_activo || cfg?.modo_programa === 'pesos_alcer') {
+      console.log('resumen-semanal-lunes: omitido (desactivado o modo Pesos Alcer activo).');
       return;
     }
 
