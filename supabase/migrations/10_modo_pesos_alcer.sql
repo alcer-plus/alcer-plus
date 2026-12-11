@@ -2115,7 +2115,7 @@ BEGIN
 
   INSERT INTO public.aceptaciones_legales (cliente_id, tipo, version)
   VALUES (v_uid, 'tyc', COALESCE(NULLIF(btrim(p_version), ''), '1.1'))
-  ON CONFLICT (cliente_id, tipo, version) DO NOTHING;
+  ON CONFLICT DO NOTHING;
 
   RETURN jsonb_build_object('ok', true, 'version', COALESCE(NULLIF(btrim(p_version), ''), '1.1'));
 END;
