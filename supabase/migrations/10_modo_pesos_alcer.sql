@@ -221,6 +221,7 @@ DECLARE
   v_uid uuid := auth.uid();
   v_actual public.configuracion_puntos%ROWTYPE;
   v_nueva public.configuracion_puntos%ROWTYPE;
+  v_next_version integer;
 BEGIN
   IF v_uid IS NULL OR public.mi_rol() <> 'admin' THEN
     RAISE EXCEPTION 'Acceso denegado: se requiere rol admin';
@@ -240,6 +241,8 @@ BEGIN
   IF p_version_esperada IS NOT NULL AND v_actual.version <> p_version_esperada THEN
     RETURN jsonb_build_object('ok', false, 'motivo', 'version_desactualizada', 'version_actual', v_actual.version);
   END IF;
+
+  SELECT COALESCE(max(version), 0) + 1 INTO v_next_version FROM public.configuracion_puntos;
 
   UPDATE public.configuracion_puntos
   SET vigente_hasta = now()
@@ -268,7 +271,7 @@ BEGIN
     creado_por
   )
   VALUES (
-    v_actual.version + 1,
+    v_next_version,
     v_actual.modo_programa,
     p_pesos_base_centavos,
     p_puntos_por_base,
@@ -331,6 +334,7 @@ DECLARE
   v_uid uuid := auth.uid();
   v_actual public.configuracion_puntos%ROWTYPE;
   v_nueva public.configuracion_puntos%ROWTYPE;
+  v_next_version integer;
 BEGIN
   IF v_uid IS NULL OR public.mi_rol() <> 'admin' THEN
     RAISE EXCEPTION 'Acceso denegado: se requiere rol admin';
@@ -350,6 +354,8 @@ BEGIN
   IF p_version_esperada IS NOT NULL AND v_actual.version <> p_version_esperada THEN
     RETURN jsonb_build_object('ok', false, 'motivo', 'version_desactualizada', 'version_actual', v_actual.version);
   END IF;
+
+  SELECT COALESCE(max(version), 0) + 1 INTO v_next_version FROM public.configuracion_puntos;
 
   UPDATE public.configuracion_puntos
   SET vigente_hasta = now()
@@ -378,7 +384,7 @@ BEGIN
     creado_por
   )
   VALUES (
-    v_actual.version + 1,
+    v_next_version,
     v_actual.modo_programa,
     v_actual.pesos_base_centavos,
     v_actual.puntos_por_base,
@@ -533,6 +539,7 @@ DECLARE
   v_uid uuid := auth.uid();
   v_actual public.configuracion_puntos%ROWTYPE;
   v_nueva public.configuracion_puntos%ROWTYPE;
+  v_next_version integer;
   v_canjes_reservados integer;
   v_emails_enviando integer;
   v_emails_pendientes integer;
@@ -622,6 +629,8 @@ BEGIN
   GET DIAGNOSTICS v_qr_anulados = ROW_COUNT;
 
   -- Cerrar versión actual e insertar nueva versión con el modo destino
+  SELECT COALESCE(max(version), 0) + 1 INTO v_next_version FROM public.configuracion_puntos;
+
   UPDATE public.configuracion_puntos
   SET vigente_hasta = now()
   WHERE id = v_actual.id;
@@ -649,7 +658,7 @@ BEGIN
     creado_por
   )
   VALUES (
-    v_actual.version + 1,
+    v_next_version,
     p_nuevo_modo,
     v_actual.pesos_base_centavos,
     v_actual.puntos_por_base,
