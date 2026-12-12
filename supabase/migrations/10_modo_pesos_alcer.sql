@@ -238,7 +238,11 @@ BEGIN
     RAISE EXCEPTION 'No hay configuración vigente';
   END IF;
 
-  IF p_version_esperada IS NOT NULL AND v_actual.version <> p_version_esperada THEN
+  IF p_version_esperada IS NULL THEN
+    RAISE EXCEPTION 'p_version_esperada es obligatorio';
+  END IF;
+
+  IF v_actual.version <> p_version_esperada THEN
     RETURN jsonb_build_object('ok', false, 'motivo', 'version_desactualizada', 'version_actual', v_actual.version);
   END IF;
 
@@ -351,7 +355,11 @@ BEGIN
     RAISE EXCEPTION 'No hay configuración vigente';
   END IF;
 
-  IF p_version_esperada IS NOT NULL AND v_actual.version <> p_version_esperada THEN
+  IF p_version_esperada IS NULL THEN
+    RAISE EXCEPTION 'p_version_esperada es obligatorio';
+  END IF;
+
+  IF v_actual.version <> p_version_esperada THEN
     RETURN jsonb_build_object('ok', false, 'motivo', 'version_desactualizada', 'version_actual', v_actual.version);
   END IF;
 
@@ -628,6 +636,22 @@ BEGIN
   WHERE estado = 'pendiente';
   GET DIAGNOSTICS v_qr_anulados = ROW_COUNT;
 
+  -- Ejecutar mantenimiento de vencimientos de todos los clientes ANTES de cambiar la configuración vigente,
+  -- para que cualquier lote vencido quede registrado con la unidad ANTERIOR (v_actual.modo_programa).
+  FOR v_cli_id IN
+    SELECT s.cliente_id
+    FROM public.saldos s
+    WHERE s.puntos_disponibles > 0
+       OR s.puntos_reservados > 0
+       OR EXISTS (
+         SELECT 1 FROM public.lotes_puntos l
+         WHERE l.cliente_id = s.cliente_id AND l.estado = 'activo' AND l.puntos_restantes > 0
+       )
+    ORDER BY s.cliente_id ASC
+  LOOP
+    PERFORM public._mantener_saldo_cliente(v_cli_id);
+  END LOOP;
+
   -- Cerrar versión actual e insertar nueva versión con el modo destino
   SELECT COALESCE(max(version), 0) + 1 INTO v_next_version FROM public.configuracion_puntos;
 
@@ -681,7 +705,7 @@ BEGIN
   )
   RETURNING * INTO v_nueva;
 
-  -- Conversión atómica por cliente (orden determinístico por cliente_id)
+  -- Conversión atómica por cliente (orden determinístico por cliente_id; vencimientos ya mantenidos arriba)
   FOR v_cli_id IN
     SELECT s.cliente_id
     FROM public.saldos s
@@ -693,9 +717,6 @@ BEGIN
        )
     ORDER BY s.cliente_id ASC
   LOOP
-    -- Mantener vencimientos antes de conciliar
-    PERFORM public._mantener_saldo_cliente(v_cli_id);
-
     SELECT * INTO v_saldo
     FROM public.saldos
     WHERE cliente_id = v_cli_id
@@ -1555,6 +1576,14 @@ BEGIN
     ELSE 0
   END;
 
+  IF v_edad < 13 THEN
+    RETURN jsonb_build_object('ok', false, 'motivo', 'menor_13');
+  END IF;
+
+  IF v_edad < 18 AND NOT v_config.permitir_menores_13_17 THEN
+    RETURN jsonb_build_object('ok', false, 'motivo', 'requiere_18_mas');
+  END IF;
+
   IF v_edad < 18 THEN
     SELECT EXISTS (
       SELECT 1 FROM public.autorizaciones_tutor
@@ -1720,6 +1749,14 @@ BEGIN
     ELSE 0
   END;
 
+  IF v_edad < 13 THEN
+    RETURN jsonb_build_object('ok', false, 'motivo', 'menor_13');
+  END IF;
+
+  IF v_edad < 18 AND NOT v_config.permitir_menores_13_17 THEN
+    RETURN jsonb_build_object('ok', false, 'motivo', 'requiere_18_mas');
+  END IF;
+
   IF v_edad < 18 THEN
     SELECT EXISTS (
       SELECT 1 FROM public.autorizaciones_tutor
@@ -1789,7 +1826,55 @@ $$;
 REVOKE ALL ON FUNCTION public.cliente_reservar_pesos_alcer(bigint) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.cliente_reservar_pesos_alcer(bigint) TO authenticated;
 
--- 12. Incluir advisory_xact_lock_shared en caja_confirmar_canje, cron_liberar_reservas_vencidas y admin_ajustar_puntos
+-- 12. Incluir advisory_xact_lock_shared en cliente_cancelar_canje, caja_confirmar_canje, cron_liberar_reservas_vencidas y admin_ajustar_puntos
+CREATE OR REPLACE FUNCTION public.cliente_cancelar_canje(p_canje_id uuid)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+  v_uid uuid := auth.uid();
+  v_canje public.canjes%ROWTYPE;
+BEGIN
+  IF v_uid IS NULL THEN
+    RAISE EXCEPTION 'No autenticado';
+  END IF;
+
+  -- Orden estándar: advisory lock compartido de config -> saldos -> canjes -> beneficios
+  PERFORM pg_advisory_xact_lock_shared(hashtext('alcer_config'));
+
+  PERFORM public._mantener_saldo_cliente(v_uid);
+
+  SELECT * INTO v_canje
+  FROM public.canjes
+  WHERE id = p_canje_id
+    AND cliente_id = v_uid
+    AND estado = 'reservado'
+  FOR UPDATE;
+
+  IF NOT FOUND THEN
+    RETURN jsonb_build_object('ok', false, 'motivo', 'canje_no_encontrado');
+  END IF;
+
+  UPDATE public.canjes SET estado = 'cancelado' WHERE id = v_canje.id;
+
+  IF v_canje.beneficio_id IS NOT NULL THEN
+    UPDATE public.beneficios
+    SET stock = stock + 1, updated_at = now()
+    WHERE id = v_canje.beneficio_id AND stock IS NOT NULL;
+  END IF;
+
+  UPDATE public.saldos
+  SET puntos_reservados = GREATEST(0, puntos_reservados - v_canje.puntos_usados),
+      puntos_disponibles = puntos_disponibles + v_canje.puntos_usados,
+      updated_at = now()
+  WHERE cliente_id = v_uid;
+
+  RETURN jsonb_build_object('ok', true);
+END;
+$$;
+
 CREATE OR REPLACE FUNCTION public.caja_confirmar_canje(p_canje_id uuid)
 RETURNS jsonb
 LANGUAGE plpgsql
@@ -2117,16 +2202,21 @@ SET search_path = public, pg_temp
 AS $$
 DECLARE
   v_uid uuid := auth.uid();
+  v_ver text := COALESCE(NULLIF(btrim(p_version), ''), '1.1');
 BEGIN
   IF v_uid IS NULL THEN
     RAISE EXCEPTION 'No autenticado';
   END IF;
 
+  IF v_ver NOT IN ('1.1') THEN
+    RAISE EXCEPTION 'Versión de Términos y Condiciones inválida';
+  END IF;
+
   INSERT INTO public.aceptaciones_legales (cliente_id, tipo, version)
-  VALUES (v_uid, 'tyc', COALESCE(NULLIF(btrim(p_version), ''), '1.1'))
+  VALUES (v_uid, 'tyc', v_ver)
   ON CONFLICT DO NOTHING;
 
-  RETURN jsonb_build_object('ok', true, 'version', COALESCE(NULLIF(btrim(p_version), ''), '1.1'));
+  RETURN jsonb_build_object('ok', true, 'version', v_ver);
 END;
 $$;
 

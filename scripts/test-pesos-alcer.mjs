@@ -99,6 +99,18 @@ try {
   );
   testBenId = bRows[0].id;
 
+  // Si la base arrancó en pesos_alcer, pasar limpiamente a puntos usando la RPC real (mantiene lotes consistentes)
+  if (origModo !== 'puntos') {
+    const prep = await asUser(adminClient, adminId, async () => {
+      const { rows } = await adminClient.query(
+        `SELECT public.admin_cambiar_modo_programa('puntos', $1, true, 'Prep test suite') AS r`,
+        [origCfgRows[0].version]
+      );
+      return rows[0].r;
+    });
+    assert.equal(prep.ok, true, 'No se pudo preparar estado inicial puntos: ' + JSON.stringify(prep));
+  }
+
   // TEST 1: calcular_pesos_alcer (1%, 2%, 3%, 3 redondeos, compra chica = 0, monto grande sin overflow)
   const calcRes = await adminClient.query(`
     SELECT
@@ -196,14 +208,20 @@ try {
   });
   assert.equal(credViejo.ok, false);
 
-  // Verificar lotes convertidos y unidad histórica en cliente
+  // Verificar lotes convertidos y unidad histórica en cliente (calculado dinámicamente según % vigente)
+  const cfgParaAssert = await adminClient.query(`SELECT porcentaje_pesos_alcer, redondeo_pesos_alcer FROM public.configuracion_puntos WHERE vigente_hasta IS NULL LIMIT 1`);
+  const esperadoPa = await adminClient.query(
+    `SELECT public.calcular_pesos_alcer(1000000, $1, $2) AS esperado`,
+    [cfgParaAssert.rows[0].porcentaje_pesos_alcer, cfgParaAssert.rows[0].redondeo_pesos_alcer]
+  );
+  const esperadoNum = Number(esperadoPa.rows[0].esperado);
   const lotesCli = await adminClient.query(
     `SELECT estado, unidad, puntos_restantes FROM public.lotes_puntos WHERE cliente_id = $1`,
     [cliId]
   );
   assert.ok(lotesCli.rows.some((r) => r.estado === 'convertido' && r.unidad === 'puntos'));
-  assert.ok(lotesCli.rows.some((r) => r.estado === 'activo' && r.unidad === 'pesos_alcer' && Number(r.puntos_restantes) === 200));
-  console.log('OK 4: Conversión atómica Puntos -> Pesos Alcer ($10.000 -> $200 Alcer) + QR anulado.');
+  assert.ok(lotesCli.rows.some((r) => r.estado === 'activo' && r.unidad === 'pesos_alcer' && Number(r.puntos_restantes) === esperadoNum));
+  console.log(`OK 4: Conversión atómica Puntos -> Pesos Alcer ($10.000 -> $${esperadoNum} Alcer) + QR anulado.`);
 
   // TEST 5: Guardar Config Puntos estando en modo pesos_alcer conserva modo y parámetros de Pesos
   const cfgV = await adminClient.query(`SELECT * FROM public.configuracion_puntos WHERE vigente_hasta IS NULL LIMIT 1`);
@@ -330,17 +348,37 @@ try {
   }
   console.log('OK 8 y 9: Concurrencia en reserva Pesos Alcer, bloqueo de cambio de modo y confirmación FIFO con beneficio_id NULL.');
 
-  // TEST 10: Reserva y cancelación de Pesos Alcer con beneficio_id NULL
+  // TEST 10: Reserva y cancelación de Pesos Alcer con beneficio_id NULL + concurrencia cancelar vs cambio de modo
   const resCancel = await asUser(adminClient, cliId, async () => {
-    const { rows } = await adminClient.query(`SELECT public.cliente_reservar_pesos_alcer(200) AS r`);
+    const { rows } = await adminClient.query(`SELECT public.cliente_reservar_pesos_alcer(100) AS r`);
     return rows[0].r;
   });
   assert.equal(resCancel.ok, true);
-  const cancelOk = await asUser(adminClient, cliId, async () => {
-    const { rows } = await adminClient.query(`SELECT public.cliente_cancelar_canje($1) AS r`, [resCancel.id]);
-    return rows[0].r;
-  });
-  assert.equal(cancelOk.ok, true);
+
+  // Concurrencia: cancelar canje simultáneamente con intento de cambio de modo (sin deadlock)
+  const cc1 = await connect();
+  const cc2 = await connect();
+  let versionTrasConcurrencia = savePaNull.version;
+  let yaVolvioAPuntos = false;
+  try {
+    const [rCancel, rCambio] = await Promise.all([
+      asUser(cc1, cliId, async () => (await cc1.query(`SELECT public.cliente_cancelar_canje($1) AS r`, [resCancel.id])).rows[0].r),
+      asUser(cc2, adminId, async () => (await cc2.query(
+        `SELECT public.admin_cambiar_modo_programa('puntos', $1, true, 'Concurrencia cancelar vs cambio') AS r`,
+        [savePaNull.version]
+      )).rows[0].r),
+    ]);
+    assert.equal(rCancel.ok, true, 'La cancelación debe completarse sin deadlock');
+    if (rCambio.ok) {
+      yaVolvioAPuntos = true;
+      versionTrasConcurrencia = rCambio.version;
+    } else {
+      assert.equal(rCambio.motivo, 'canjes_pendientes_en_curso');
+    }
+  } finally {
+    await cc1.end();
+    await cc2.end();
+  }
 
   // Verificar que todos los movimientos en modo pesos_alcer tienen unidad = 'pesos_alcer'
   const movPa = await adminClient.query(
@@ -348,29 +386,67 @@ try {
     [cliId]
   );
   assert.equal(Number(movPa.rows[0].cnt), 1, 'Movimiento de canje debe registrar unidad pesos_alcer');
-  console.log('OK 10: Cancelación con beneficio_id NULL y unidad histórica en movimientos verificada.');
+  console.log('OK 10: Cancelación con beneficio_id NULL + concurrencia cancelar vs cambio de modo sin deadlock.');
 
-  // TEST 11: Conversión inversa Pesos Alcer -> Puntos
+  // TEST 11: Si ya volvió a puntos en la carrera anterior, volvemos a pesos_alcer para testear menores y vencimiento
+  if (yaVolvioAPuntos) {
+    const rev = await asUser(adminClient, adminId, async () => {
+      const { rows } = await adminClient.query(
+        `SELECT public.admin_cambiar_modo_programa('pesos_alcer', $1, true, 'Re-entrar a pesos') AS r`,
+        [versionTrasConcurrencia]
+      );
+      return rows[0].r;
+    });
+    assert.equal(rev.ok, true);
+    versionTrasConcurrencia = rev.version;
+  }
+
+  // TEST 12: Menor 13-17 rechazado con requiere_18_mas cuando permitir_menores_13_17 = false
+  const saveSinMenores = await asUser(adminClient, adminId, async () => {
+    const { rows } = await adminClient.query(
+      `SELECT public.admin_guardar_config_pesos_alcer($1, 2.00, 'abajo', 0, 100, NULL, NULL, 5, 20, 50000000, false, 'Desactivar menores') AS r`,
+      [versionTrasConcurrencia]
+    );
+    return rows[0].r;
+  });
+  assert.equal(saveSinMenores.ok, true);
+  versionTrasConcurrencia = saveSinMenores.version;
+
+  const resMenorDeshab = await asUser(adminClient, menorId, async () => {
+    const { rows } = await adminClient.query(`SELECT public.cliente_reservar_pesos_alcer(100) AS r`);
+    return rows[0].r;
+  });
+  assert.equal(resMenorDeshab.ok, false);
+  assert.equal(resMenorDeshab.motivo, 'requiere_18_mas');
+  console.log('OK 11: Menor 13-17 rechazado con requiere_18_mas cuando permitir_menores_13_17 = false.');
+
+  // TEST 13: Lote vencido al cambiar de modo pesos_alcer -> puntos debe registrar vencimiento con unidad 'pesos_alcer'
+  await adminClient.query(
+    `UPDATE public.lotes_puntos SET vence_en = now() - interval '1 hour' WHERE cliente_id = $1 AND estado = 'activo' AND unidad = 'pesos_alcer'`,
+    [cliId]
+  );
+
   const cambioVuelta = await asUser(adminClient, adminId, async () => {
     const { rows } = await adminClient.query(
-      `SELECT public.admin_cambiar_modo_programa('puntos', $1, true, 'Vuelta a puntos') AS r`,
-      [savePaNull.version]
+      `SELECT public.admin_cambiar_modo_programa('puntos', $1, true, 'Vuelta a puntos con lote vencido') AS r`,
+      [versionTrasConcurrencia]
     );
     return rows[0].r;
   });
   assert.equal(cambioVuelta.ok, true);
   assert.equal(cambioVuelta.modo_programa, 'puntos');
-  console.log('OK 11: Conversión inversa Pesos Alcer -> Puntos exitosa.');
 
-  console.log('--- TODAS LAS PRUEBAS PESOS ALCER (11/11) PASARON OK ---');
+  const movVenc = await adminClient.query(
+    `SELECT unidad FROM public.movimientos_puntos WHERE cliente_id = $1 AND tipo = 'vencimiento' ORDER BY created_at DESC LIMIT 1`,
+    [cliId]
+  );
+  assert.equal(movVenc.rows[0]?.unidad, 'pesos_alcer', 'El vencimiento previo al cambio debe quedar en unidad pesos_alcer');
+  console.log('OK 12: Lote vencido durante cambio de modo registrado con la unidad anterior (pesos_alcer).');
+
+  console.log('--- TODAS LAS PRUEBAS PESOS ALCER (12/12) PASARON OK ---');
 } finally {
-  // Limpieza total de datos sintéticos y restauración de config original
+  // Limpieza total de datos sintéticos y restauración de modo original (vía RPC real si era pesos_alcer)
   try {
-    if (origCfgId) {
-      await adminClient.query(`UPDATE public.configuracion_puntos SET vigente_hasta = now() WHERE vigente_hasta IS NULL AND id <> $1`, [origCfgId]);
-      await adminClient.query(`UPDATE public.configuracion_puntos SET vigente_hasta = NULL, modo_programa = $2 WHERE id = $1`, [origCfgId, origModo]);
-      await adminClient.query(`DELETE FROM public.configuracion_puntos WHERE id <> $1 AND creado_por = ANY($2::uuid[])`, [origCfgId, testIds]);
-    }
     if (testCajaId) {
       await adminClient.query(`DELETE FROM public.qr_emisiones WHERE caja_id = $1`, [testCajaId]);
       await adminClient.query(`DELETE FROM public.canjes WHERE validado_por_caja_id = $1`, [testCajaId]);
@@ -379,10 +455,17 @@ try {
       await adminClient.query(`DELETE FROM public.canjes WHERE cliente_id = ANY($1::uuid[])`, [testIds]);
       await adminClient.query(`DELETE FROM public.consumos_lotes WHERE lote_id IN (SELECT id FROM public.lotes_puntos WHERE cliente_id = ANY($1::uuid[]))`, [testIds]);
       await adminClient.query(`DELETE FROM public.lotes_puntos WHERE cliente_id = ANY($1::uuid[])`, [testIds]);
-      // Desactivar temporalmente solo para limpiar datos de test sintéticos? No: auth.users CASCADE limpia perfiles/saldos, pero movimientos_puntos tiene trigger inmutable.
-      // Borramos solo las filas de usuarios sintéticos @alcer.test si es posible, o dejamos limpio perfiles/cajas.
-      await adminClient.query(`DELETE FROM public.cajas WHERE id = $1`, [testCajaId]);
+      await adminClient.query(`UPDATE public.saldos SET puntos_disponibles = 0, puntos_reservados = 0 WHERE cliente_id = ANY($1::uuid[])`, [testIds]);
       if (testBenId) await adminClient.query(`DELETE FROM public.beneficios WHERE id = $1`, [testBenId]);
+    }
+    const { rows: curCfg } = await adminClient.query(`SELECT version, modo_programa FROM public.configuracion_puntos WHERE vigente_hasta IS NULL LIMIT 1`);
+    if (curCfg[0] && curCfg[0].modo_programa !== origModo && testIds[0]) {
+      await asUser(adminClient, testIds[0], async () => {
+        await adminClient.query(
+          `SELECT public.admin_cambiar_modo_programa($1, $2, true, 'Restaurar modo tras test')`,
+          [origModo, curCfg[0].version]
+        );
+      });
     }
   } catch (cleanErr) {
     console.warn('Limpieza parcial (inmutabilidad esperada en movimientos):', cleanErr.message);
