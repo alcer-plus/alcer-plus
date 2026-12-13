@@ -237,14 +237,19 @@ export default function ClienteBeneficiosTab({
             </p>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               {cajas.length === 0 ? (
-                <button
-                  type="button"
-                  className="btn btn-primary btn-full btn-lg"
-                  disabled={actionLoading}
-                  onClick={() => handleReservar(beneficioParaCaja, null)}
-                >
-                  Enviar solicitud a caja
-                </button>
+                <div style={{ textAlign: 'center' }}>
+                  <div className="alert alert-error" style={{ marginBottom: 10 }}>
+                    No se pudieron cargar las cajas activas. Reintentá antes de enviar tu solicitud.
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-full"
+                    disabled={loading}
+                    onClick={() => cargar()}
+                  >
+                    Reintentar cargar cajas
+                  </button>
+                </div>
               ) : (
                 cajas.map((c) => (
                   <button

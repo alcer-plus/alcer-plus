@@ -221,8 +221,8 @@ BEGIN
     EXCEPTION WHEN unique_violation THEN
       GET STACKED DIAGNOSTICS v_constraint = CONSTRAINT_NAME;
       IF v_constraint = 'uq_canjes_cliente_reservado' THEN
-        -- Última barrera ante concurrencia extrema (rollback implícito del subbloque)
-        RETURN jsonb_build_object('ok', false, 'motivo', 'ya_tenes_canje_pendiente');
+        -- Rollback total de la transacción (saldo y stock) si saltara la última barrera
+        RAISE EXCEPTION 'ya_tenes_canje_pendiente';
       END IF;
       IF v_intento >= 5 THEN
         RAISE EXCEPTION 'No se pudo generar código de canje único';
@@ -397,7 +397,7 @@ BEGIN
     EXCEPTION WHEN unique_violation THEN
       GET STACKED DIAGNOSTICS v_constraint = CONSTRAINT_NAME;
       IF v_constraint = 'uq_canjes_cliente_reservado' THEN
-        RETURN jsonb_build_object('ok', false, 'motivo', 'ya_tenes_canje_pendiente');
+        RAISE EXCEPTION 'ya_tenes_canje_pendiente';
       END IF;
       IF v_intento >= 5 THEN
         RAISE EXCEPTION 'No se pudo generar código de canje único';

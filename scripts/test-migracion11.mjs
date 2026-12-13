@@ -198,17 +198,35 @@ try {
     await connB.end();
   }
 
-  // Verificar además que un canje ya cancelado nunca puede confirmarse
-  const r4 = await reservar(adminClient, cliId, c1Row.id);
-  assert.equal(r4.ok, true);
-  const c4 = await asUser(adminClient, cliId, async () => (await adminClient.query(`SELECT public.cliente_cancelar_canje($1) AS r`, [r4.id])).rows[0].r);
+  // TEST 8: Dos reservas REALMENTE concurrentes del mismo cliente -> solo UNA pasa
+  const connR1 = await connect();
+  const connR2 = await connect();
+  let reservaConcurrenteId = null;
+  try {
+    const [rc1, rc2] = await Promise.all([
+      reservar(connR1, cliId, c1Row.id).catch((err) => ({ ok: false, motivo: err.message })),
+      reservar(connR2, cliId, c2Row.id).catch((err) => ({ ok: false, motivo: err.message })),
+    ]);
+    const ganadorasRes = [rc1, rc2].filter((x) => x.ok);
+    const rechazadasRes = [rc1, rc2].filter((x) => !x.ok);
+    assert.equal(ganadorasRes.length, 1, 'De 2 reservas simultáneas solo 1 debe ganar');
+    assert.equal(rechazadasRes.length, 1, 'La otra reserva simultánea debe rechazarse');
+    assert.equal(rechazadasRes[0].motivo, 'ya_tenes_canje_pendiente');
+    reservaConcurrenteId = ganadorasRes[0].id;
+  } finally {
+    await connR1.end();
+    await connR2.end();
+  }
+
+  // Cancelar esa reserva y verificar que un canje ya cancelado nunca puede confirmarse
+  const c4 = await asUser(adminClient, cliId, async () => (await adminClient.query(`SELECT public.cliente_cancelar_canje($1) AS r`, [reservaConcurrenteId])).rows[0].r);
   assert.equal(c4.ok, true);
-  const confTrasCancel = await asUser(adminClient, caja1UserId, async () => (await adminClient.query(`SELECT public.caja_confirmar_canje($1) AS r`, [r4.id])).rows[0].r);
+  const confTrasCancel = await asUser(adminClient, caja1UserId, async () => (await adminClient.query(`SELECT public.caja_confirmar_canje($1) AS r`, [reservaConcurrenteId])).rows[0].r);
   assert.equal(confTrasCancel.ok, false);
   assert.equal(confTrasCancel.motivo, 'canje_ya_procesado_o_invalido');
-  console.log('OK 7: Carrera cancelar vs confirmar (solo 1 gana) + canje cancelado rechazado en caja.');
+  console.log('OK 7 y 8: Carrera cancelar vs confirmar + 2 reservas concurrentes reales (solo 1 gana) + cancelado rechazado.');
 
-  console.log('--- TODAS LAS PRUEBAS MIGRACIÓN 11 (7/7) PASARON OK ---');
+  console.log('--- TODAS LAS PRUEBAS MIGRACIÓN 11 (8/8) PASARON OK ---');
 } finally {
   try {
     if (testIds.length > 0) {
