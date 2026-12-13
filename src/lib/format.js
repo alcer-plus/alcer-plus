@@ -73,7 +73,7 @@ export const LOCALIDADES_ZONA = [
 export const TIPO_MOVIMIENTO_LABEL = {
   bienvenida: 'Puntos de bienvenida',
   compra_caja: 'Compra en supermercado',
-  compra_abaco: 'Compra (ticket Ábaco)',
+  compra_abaco: 'Compra (ticket del sistema)',
   canje: 'Canje de beneficio',
   vencimiento: 'Vencimiento de puntos',
   ajuste: 'Ajuste administrativo',

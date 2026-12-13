@@ -21,7 +21,9 @@ export default function CajaApp() {
   const [segundosRestantes, setSegundosRestantes] = useState(0);
   const [confirmacionViva, setConfirmacionViva] = useState(null);
   const [ultimosQr, setUltimosQr] = useState([]);
-  const [canjesPendientesCount, setCanjesPendientesCount] = useState(0);
+  const [canjesPendientes, setCanjesPendientes] = useState([]);
+  const [loadingCanjes, setLoadingCanjes] = useState(true);
+  const [incluirOtrasCajas, setIncluirOtrasCajas] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
@@ -107,19 +109,40 @@ export default function CajaApp() {
     };
   }, [caja?.id]);
 
-  // Contador en vivo de solicitudes de canje pendientes vía RPC controlada (cada 6s)
+  async function cargarCanjesPendientes(incluirOtras = incluirOtrasCajas) {
+    const { data, error: qErr } = await supabase.rpc('caja_listar_canjes_pendientes', {
+      p_incluir_otras_cajas: incluirOtras,
+    });
+    if (!qErr && Array.isArray(data)) {
+      setCanjesPendientes(data);
+    }
+    setLoadingCanjes(false);
+  }
+
+  // Sondeo único cada 3s compartido entre contador y bandeja (pausado en segundo plano + refresco inmediato al volver)
   useEffect(() => {
     if (!caja?.id) return;
 
-    async function actualizarCountCanjes() {
-      const { data } = await supabase.rpc('caja_listar_canjes_pendientes');
-      if (Array.isArray(data)) setCanjesPendientesCount(data.length);
-    }
+    cargarCanjesPendientes(incluirOtrasCajas);
 
-    actualizarCountCanjes();
-    const id = setInterval(actualizarCountCanjes, 6000);
-    return () => clearInterval(id);
-  }, [caja?.id]);
+    const id = setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        cargarCanjesPendientes(incluirOtrasCajas);
+      }
+    }, 3000);
+
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        cargarCanjesPendientes(incluirOtrasCajas);
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+
+    return () => {
+      clearInterval(id);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [caja?.id, incluirOtrasCajas]);
 
   // Cuenta regresiva del QR activo
   useEffect(() => {
@@ -279,7 +302,7 @@ export default function CajaApp() {
           </button>
           <button className={`tab-btn ${tab === 'canjes' ? 'active' : ''}`} onClick={() => setTab('canjes')}>
             <Gift size={18} /> Aceptar Canjes
-            {canjesPendientesCount > 0 && (
+            {canjesPendientes.length > 0 && (
               <span
                 style={{
                   background: 'var(--alcer-orange)',
@@ -290,7 +313,7 @@ export default function CajaApp() {
                   fontWeight: 900,
                 }}
               >
-                {canjesPendientesCount}
+                {canjesPendientes.length}
               </span>
             )}
           </button>
@@ -451,7 +474,16 @@ export default function CajaApp() {
           </div>
         )}
 
-        {tab === 'canjes' && <CajaCanjesTab modoPrograma={modoPrograma} onPendientesChange={setCanjesPendientesCount} />}
+        {tab === 'canjes' && (
+          <CajaCanjesTab
+            modoPrograma={modoPrograma}
+            pendientes={canjesPendientes}
+            loading={loadingCanjes}
+            incluirOtrasCajas={incluirOtrasCajas}
+            onToggleOtrasCajas={() => setIncluirOtrasCajas((prev) => !prev)}
+            onRefresh={() => cargarCanjesPendientes(incluirOtrasCajas)}
+          />
+        )}
 
         {tab === 'clientes' && <CajaClientesTab modoPrograma={modoPrograma} />}
       </main>

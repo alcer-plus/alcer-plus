@@ -1,31 +1,19 @@
-import { useEffect, useState } from 'react';
-import { Bell, CheckCircle2, Gift, KeyRound, RefreshCw, Tag, Wallet } from 'lucide-react';
+import { useState } from 'react';
+import { Bell, CheckCircle2, Gift, KeyRound, RefreshCw, Store, Tag, Wallet } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { formatFechaHora, formatUnidad } from '../lib/format';
 
-export default function CajaCanjesTab({ modoPrograma = 'puntos', onPendientesChange }) {
-  const [pendientes, setPendientes] = useState([]);
+export default function CajaCanjesTab({
+  pendientes = [],
+  loading = false,
+  incluirOtrasCajas = false,
+  onToggleOtrasCajas,
+  onRefresh,
+}) {
   const [codigo, setCodigo] = useState('');
-  const [loading, setLoading] = useState(true);
   const [confirmandoId, setConfirmandoId] = useState(null);
   const [error, setError] = useState('');
   const [exito, setExito] = useState(null);
-
-  useEffect(() => {
-    cargarPendientes();
-    const id = setInterval(cargarPendientes, 6000);
-    return () => clearInterval(id);
-  }, []);
-
-  async function cargarPendientes() {
-    const { data, error: qErr } = await supabase.rpc('caja_listar_canjes_pendientes');
-
-    if (!qErr && data) {
-      setPendientes(data);
-      if (onPendientesChange) onPendientesChange(data.length);
-    }
-    setLoading(false);
-  }
 
   async function confirmarCanje(canjeId) {
     setError('');
@@ -37,16 +25,16 @@ export default function CajaCanjesTab({ modoPrograma = 'puntos', onPendientesCha
       if (rpcErr) throw rpcErr;
       if (!data?.ok) {
         const mapa = {
-          canje_expirado: 'La reserva venció. Pedile al cliente que vuelva a tocar Canjear.',
-          lotes_vencidos_durante_reserva: 'Parte de los puntos del cliente vencieron durante la reserva.',
-          canje_ya_procesado_o_invalido: 'Este canje ya fue aceptado por otra caja o cancelado.',
+          canje_expirado: 'La reserva venció. Pedile al cliente que vuelva a solicitar el canje.',
+          lotes_vencidos_durante_reserva: 'Parte del saldo del cliente venció durante la reserva.',
+          canje_ya_procesado_o_invalido: 'Este canje ya fue cancelado por el cliente o aceptado en otra caja.',
         };
         setError(mapa[data?.motivo] || 'No se pudo confirmar el canje.');
-        await cargarPendientes();
+        if (onRefresh) await onRefresh();
         return;
       }
       setExito(data);
-      await cargarPendientes();
+      if (onRefresh) await onRefresh();
       setTimeout(() => setExito(null), 3200);
     } catch (err) {
       setError(err.message || 'Error al confirmar canje.');
@@ -68,7 +56,7 @@ export default function CajaCanjesTab({ modoPrograma = 'puntos', onPendientesCha
       return;
     }
     setCodigo('');
-    await cargarPendientes();
+    if (onRefresh) await onRefresh();
   }
 
   return (
@@ -78,24 +66,43 @@ export default function CajaCanjesTab({ modoPrograma = 'puntos', onPendientesCha
           <CheckCircle2 size={72} />
           <h1>Canje aceptado</h1>
           <p style={{ fontSize: '1.2rem', fontWeight: 700 }}>
-            {exito.snapshot_titulo} ({formatUnidad(-Math.abs(exito.puntos_usados), exito.snapshot_tipo === 'pesos_alcer' ? 'pesos_alcer' : 'puntos', { conSigno: true, sufijoAlcer: true })})
+            {exito.snapshot_titulo} (
+            {formatUnidad(
+              -Math.abs(exito.puntos_usados),
+              exito.snapshot_tipo === 'pesos_alcer' ? 'pesos_alcer' : 'puntos',
+              { conSigno: true, sufijoAlcer: true }
+            )}
+            )
           </p>
         </div>
       )}
 
       <div className="card" style={{ maxWidth: 720, margin: '0 auto' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 12 }}>
           <div>
             <h2 style={{ margin: 0, color: 'var(--alcer-blue)', display: 'flex', alignItems: 'center', gap: 8 }}>
               <Bell size={22} color="var(--alcer-orange)" /> Solicitudes de Canje en vivo
             </h2>
             <small style={{ color: 'var(--text-muted)' }}>
-              Cuando un cliente toca <strong>Canjear</strong> en su celular, aparece automáticamente acá.
+              {incluirOtrasCajas
+                ? 'Mostrando solicitudes de todas las cajas.'
+                : 'Mostrando solo las solicitudes enviadas a esta caja.'}
             </small>
           </div>
-          <button type="button" className="btn btn-outline" onClick={cargarPendientes}>
-            <RefreshCw size={16} />
-          </button>
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+            <button
+              type="button"
+              className={`btn ${incluirOtrasCajas ? 'btn-blue' : 'btn-outline'}`}
+              style={{ padding: '8px 12px', fontSize: '0.84rem' }}
+              onClick={onToggleOtrasCajas}
+            >
+              <Store size={15} />
+              {incluirOtrasCajas ? 'Ver solo esta caja' : 'Ver también otras cajas'}
+            </button>
+            <button type="button" className="btn btn-outline" onClick={onRefresh} title="Actualizar">
+              <RefreshCw size={16} />
+            </button>
+          </div>
         </div>
 
         {error && <div className="alert alert-error">{error}</div>}
@@ -107,7 +114,7 @@ export default function CajaCanjesTab({ modoPrograma = 'puntos', onPendientesCha
             <Gift size={48} style={{ opacity: 0.25, marginBottom: 8 }} />
             <div style={{ fontWeight: 700 }}>No hay solicitudes de canje pendientes</div>
             <div style={{ fontSize: '0.88rem', marginTop: 4 }}>
-              Apenas un cliente solicite un canje desde su app, vas a verlo acá al instante.
+              Apenas un cliente solicite un canje para esta caja, vas a verlo acá al instante.
             </div>
           </div>
         ) : (
@@ -127,7 +134,7 @@ export default function CajaCanjesTab({ modoPrograma = 'puntos', onPendientesCha
                 >
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, flexWrap: 'wrap' }}>
                     <div>
-                      <div style={{ fontWeight: 900, fontSize: '1.15rem', color: 'var(--alcer-blue)', display: 'flex', alignItems: 'center', gap: 6 }}>
+                      <div style={{ fontWeight: 900, fontSize: '1.15rem', color: 'var(--alcer-blue)', display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                         {item.snapshot_tipo === 'pesos_alcer' ? (
                           <Wallet size={18} color="var(--alcer-orange)" />
                         ) : item.snapshot_tipo === 'oferta_descuento' ? (
@@ -136,6 +143,11 @@ export default function CajaCanjesTab({ modoPrograma = 'puntos', onPendientesCha
                           <Gift size={18} color="var(--alcer-blue)" />
                         )}
                         {item.snapshot_titulo}
+                        {item.caja_destino_nombre && (
+                          <span className="topbar-badge" style={{ background: 'var(--alcer-blue)' }}>
+                            {item.caja_destino_nombre}
+                          </span>
+                        )}
                       </div>
                       <div style={{ marginTop: 4, fontSize: '0.98rem' }}>
                         Cliente: <strong>{cliNombre}</strong>{' '}
@@ -147,20 +159,24 @@ export default function CajaCanjesTab({ modoPrograma = 'puntos', onPendientesCha
                     </div>
                     <div style={{ textAlign: 'right' }}>
                       <div style={{ fontWeight: 900, fontSize: '1.2rem', color: 'var(--alcer-orange)' }}>
-                        {formatUnidad(-Math.abs(item.puntos_usados), item.snapshot_tipo === 'pesos_alcer' ? 'pesos_alcer' : 'puntos', { conSigno: true, sufijoAlcer: true })}
+                        {formatUnidad(
+                          -Math.abs(item.puntos_usados),
+                          item.snapshot_tipo === 'pesos_alcer' ? 'pesos_alcer' : 'puntos',
+                          { conSigno: true, sufijoAlcer: true }
+                        )}
                       </div>
                     </div>
                   </div>
 
                   {item.snapshot_tipo === 'pesos_alcer' && (
                     <div className="alert alert-warn" style={{ marginTop: 10, marginBottom: 10 }}>
-                      Descontá <strong>{formatUnidad(item.puntos_usados, 'pesos_alcer')}</strong> en Ábaco. Verificá que el total de la compra sea igual o mayor al monto canjeado, y luego emití el QR solo por el <strong>neto pagado</strong>.
+                      Descontá <strong>{formatUnidad(item.puntos_usados, 'pesos_alcer')}</strong> en el sistema. Verificá que el total de la compra sea igual o mayor al monto canjeado, y luego emití el QR solo por el <strong>neto pagado</strong>.
                     </div>
                   )}
 
                   {item.snapshot_tipo === 'oferta_descuento' && (
                     <div className="alert alert-warn" style={{ marginTop: 10, marginBottom: 10 }}>
-                      Recordá aplicar el <strong>{item.snapshot_porcentaje_descuento}% de descuento</strong> manualmente en Ábaco.
+                      Recordá aplicar el <strong>{item.snapshot_porcentaje_descuento}% de descuento</strong> manualmente en el sistema.
                     </div>
                   )}
 

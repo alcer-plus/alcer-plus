@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { CheckCircle2, Gift, Tag, XCircle } from 'lucide-react';
+import { CheckCircle2, Gift, Store, Tag, X, XCircle } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { formatPuntos } from '../lib/format';
 
@@ -11,6 +11,8 @@ export default function ClienteBeneficiosTab({
   onActualizado,
 }) {
   const [beneficios, setBeneficios] = useState([]);
+  const [cajas, setCajas] = useState([]);
+  const [beneficioParaCaja, setBeneficioParaCaja] = useState(null);
   const [canjeActivo, setCanjeActivo] = useState(null);
   const [segundos, setSegundos] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -34,7 +36,7 @@ export default function ClienteBeneficiosTab({
 
   async function cargar() {
     setLoading(true);
-    const [{ data: bens }, { data: reservado }] = await Promise.all([
+    const [{ data: bens }, { data: reservado }, { data: cajasData }] = await Promise.all([
       supabase
         .from('beneficios')
         .select('*')
@@ -49,20 +51,28 @@ export default function ClienteBeneficiosTab({
         .order('created_at', { ascending: false })
         .limit(1)
         .maybeSingle(),
+      supabase.rpc('listar_cajas_activas'),
     ]);
+
+    const listaCajas = cajasData || [];
+    setCajas(listaCajas);
 
     const filtrados = (bens || []).filter((b) => !(b.solo_mayores_18 && edad < 18));
     setBeneficios(filtrados);
 
     if (reservado) {
-      setCanjeActivo(reservado);
+      const cajaEncontrada = listaCajas.find((c) => c.id === reservado.caja_destino_id);
+      setCanjeActivo({
+        ...reservado,
+        caja_destino_nombre: reservado.caja_destino_nombre || cajaEncontrada?.nombre || null,
+      });
     } else {
       setCanjeActivo(null);
     }
     setLoading(false);
   }
 
-  // Realtime: detectar cuando el cajero valida el canje
+  // Realtime: detectar cuando el cajero valida o expira el canje
   useEffect(() => {
     if (!canjeActivo?.id) return;
     const channel = supabase
@@ -86,6 +96,9 @@ export default function ClienteBeneficiosTab({
             setCanjeActivo(null);
             onActualizado();
             setTimeout(() => setValidadoOverlay(null), 3500);
+          } else if (row.estado === 'cancelado' || row.estado === 'expirado') {
+            setCanjeActivo(null);
+            onActualizado();
           }
         }
       )
@@ -112,26 +125,37 @@ export default function ClienteBeneficiosTab({
     return () => clearInterval(id);
   }, [canjeActivo?.expira_en]);
 
-  async function handleReservar(ben) {
+  async function handleReservar(ben, cajaElegida) {
     setMsg({ type: '', text: '' });
+    setBeneficioParaCaja(null);
     setActionLoading(true);
     try {
       const { data, error } = await supabase.rpc('cliente_reservar_canje', {
         p_beneficio_id: ben.id,
+        p_caja_destino_id: cajaElegida?.id || null,
       });
       if (error) throw error;
       if (!data?.ok) {
         const mapa = {
+          ya_tenes_canje_pendiente: 'Ya tenés una solicitud de canje pendiente en caja. Cancelala o esperá a que se confirme.',
+          caja_invalida: 'La caja seleccionada no está activa. Elegí otra caja.',
+          menor_13: 'Tu cuenta no está habilitada para realizar canjes.',
+          requiere_18_mas: 'Por el momento los canjes están habilitados solo para mayores de 18 años.',
           requiere_validacion_tutor: 'Necesitás validar el código de tu adulto responsable para poder canjear.',
           no_alcanza_minimo_canje: `Necesitás al menos ${formatPuntos(data?.minimo_requerido)} pts para habilitar canjes.`,
           saldo_insuficiente: 'Todavía no te alcanzan los puntos para este beneficio.',
           sin_stock: 'Este premio se quedó sin stock por el momento.',
           solo_mayores_18: 'Este beneficio es exclusivo para mayores de 18 años.',
+          modo_no_habilitado: 'Esta modalidad no está activa en este momento.',
         };
         setMsg({ type: 'error', text: mapa[data?.motivo] || 'No se pudo iniciar el canje.' });
+        if (data?.motivo === 'ya_tenes_canje_pendiente') await cargar();
         return;
       }
-      setCanjeActivo(data);
+      setCanjeActivo({
+        ...data,
+        caja_destino_nombre: data.caja_destino_nombre || cajaElegida?.nombre || null,
+      });
       await onActualizado();
     } catch (err) {
       setMsg({ type: 'error', text: err.message || 'Error al reservar canje.' });
@@ -142,11 +166,26 @@ export default function ClienteBeneficiosTab({
 
   async function handleCancelar() {
     if (!canjeActivo) return;
+    setMsg({ type: '', text: '' });
     setActionLoading(true);
     try {
-      await supabase.rpc('cliente_cancelar_canje', { p_canje_id: canjeActivo.id });
+      const { data, error } = await supabase.rpc('cliente_cancelar_canje', { p_canje_id: canjeActivo.id });
+      if (error) throw error;
+      if (!data?.ok) {
+        setMsg({
+          type: 'error',
+          text: data?.motivo === 'canje_no_encontrado'
+            ? 'Este canje ya fue procesado o expiró.'
+            : 'No se pudo cancelar la solicitud. Intentá nuevamente.',
+        });
+        await Promise.all([cargar(), onActualizado()]);
+        return;
+      }
       setCanjeActivo(null);
+      setMsg({ type: 'success', text: 'Canje cancelado. Tus puntos volvieron a estar disponibles.' });
       await Promise.all([cargar(), onActualizado()]);
+    } catch (err) {
+      setMsg({ type: 'error', text: err.message || 'Error al cancelar el canje. Verificá tu conexión.' });
     } finally {
       setActionLoading(false);
     }
@@ -169,10 +208,72 @@ export default function ClienteBeneficiosTab({
         </div>
       )}
 
+      {/* Mini modal selector de caja antes de enviar la solicitud */}
+      {beneficioParaCaja && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(0,0,0,0.55)',
+            zIndex: 55,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: 16,
+          }}
+          onClick={() => setBeneficioParaCaja(null)}
+        >
+          <div className="card" style={{ width: '100%', maxWidth: 380 }} onClick={(e) => e.stopPropagation()}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+              <h3 style={{ margin: 0, color: 'var(--alcer-blue)', display: 'flex', alignItems: 'center', gap: 8 }}>
+                <Store size={20} color="var(--alcer-orange)" /> ¿En qué caja estás?
+              </h3>
+              <button type="button" className="btn btn-outline" style={{ padding: 6 }} onClick={() => setBeneficioParaCaja(null)}>
+                <X size={18} />
+              </button>
+            </div>
+            <p style={{ margin: '0 0 14px', fontSize: '0.9rem', color: 'var(--text-muted)' }}>
+              Elegí tu caja para enviar el canje de <strong>{beneficioParaCaja.titulo}</strong> directamente al cajero.
+            </p>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              {cajas.length === 0 ? (
+                <button
+                  type="button"
+                  className="btn btn-primary btn-full btn-lg"
+                  disabled={actionLoading}
+                  onClick={() => handleReservar(beneficioParaCaja, null)}
+                >
+                  Enviar solicitud a caja
+                </button>
+              ) : (
+                cajas.map((c) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    className="btn btn-primary btn-full btn-lg"
+                    disabled={actionLoading}
+                    onClick={() => handleReservar(beneficioParaCaja, c)}
+                  >
+                    {c.nombre}
+                  </button>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
       {canjeActivo ? (
         <div className="card qr-panel" style={{ marginBottom: 16 }}>
+          {msg.text && (
+            <div className={`alert ${msg.type === 'success' ? 'alert-success' : 'alert-error'}`}>
+              {msg.text}
+            </div>
+          )}
           <div className="topbar-badge" style={{ display: 'inline-block', marginBottom: 8 }}>
-            Solicitud enviada a caja
+            {canjeActivo.caja_destino_nombre
+              ? `Enviado a ${canjeActivo.caja_destino_nombre}`
+              : 'Solicitud enviada a caja'}
           </div>
           <h2 style={{ margin: '6px 0', color: 'var(--alcer-blue)' }}>{canjeActivo.snapshot_titulo}</h2>
           <div style={{ color: 'var(--alcer-orange)', fontWeight: 900, fontSize: '1.15rem', marginBottom: 10 }}>
@@ -180,6 +281,9 @@ export default function ClienteBeneficiosTab({
           </div>
           <p style={{ margin: '0 0 12px', color: 'var(--text-muted)', fontSize: '0.92rem' }}>
             Avisale al cajero tu nombre (<strong>{perfil?.nombre}</strong>) para que acepte tu canje en pantalla.
+            {canjeActivo.caja_destino_nombre && (
+              <> Si te pasás a otra caja, avisale al cajero para que busque tu solicitud.</>
+            )}
           </p>
           <div>
             <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
@@ -197,7 +301,7 @@ export default function ClienteBeneficiosTab({
             disabled={actionLoading}
             onClick={handleCancelar}
           >
-            <XCircle size={16} /> Cancelar y devolver puntos
+            <XCircle size={16} /> {actionLoading ? 'Cancelando...' : 'Cancelar y devolver puntos'}
           </button>
         </div>
       ) : (
@@ -218,7 +322,11 @@ export default function ClienteBeneficiosTab({
             </div>
           )}
 
-          {msg.text && <div className="alert alert-error">{msg.text}</div>}
+          {msg.text && (
+            <div className={`alert ${msg.type === 'success' ? 'alert-success' : 'alert-error'}`}>
+              {msg.text}
+            </div>
+          )}
 
           {loading ? (
             <div className="spinner" />
@@ -304,7 +412,7 @@ export default function ClienteBeneficiosTab({
                       className="btn btn-primary"
                       style={{ padding: '8px 14px', fontSize: '0.88rem' }}
                       disabled={!puede || actionLoading}
-                      onClick={() => handleReservar(b)}
+                      onClick={() => setBeneficioParaCaja(b)}
                     >
                       Canjear
                     </button>
